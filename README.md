@@ -8,8 +8,8 @@ A self-contained 2D top-down fantasy action RPG prototype, written in GDScript a
 - Procedural pixel-art hero with four-direction facing, a four-frame walk cycle, idle state, and a directional sword-swing effect; NPC visuals are also procedural.
 - Real-time combat, enemy health bars, and a large dungeon boss.
 - Character progression: HP, level, XP, gold.
-- Inventory with Potion, Slime Gel, Forest Herb, and Boss Core.
-- Potion healing, weapon upgrades, and armor upgrades.
+- Android inventory/equipment panel showing equipped gear, attack, defense, HP, gold, and potion count.
+- Potion healing and four equipment slots: weapon, armor, helmet, and accessory. Equipment upgrades affect attack/defense and add visible character details.
 - Quest to defeat five forest Slimes, then unlock the dungeon.
 - Boss reward and persistent save data in `user://eldoria_save.json`.
 - Android touch joystick, attack, talk, and inventory controls. Keyboard input remains available for editor-side development.
