@@ -1,36 +1,57 @@
-# Dawn of Eldoria — Godot RPG
+# Dawn of Eldoria — Godot 4 RPG
 
-Prototype game RPG 2D top-down berbahasa Indonesia, dibuat dengan Godot 4 dan GDScript tanpa aset eksternal.
+A self-contained 2D top-down fantasy action RPG prototype, written in GDScript and designed to run on desktop and Android. The current art is drawn procedurally in a pixel-art style, so no external asset packs are required.
 
-## Fitur
-- Eksplorasi map hutan top-down dengan kamera mengikuti pemain.
-- Kontrol keyboard (WASD / panah) dan kontrol sentuh untuk Android.
-- Pertarungan real-time melawan Slime.
-- HP, level, XP, gold, dan potion (slot potion disiapkan untuk pengembangan berikutnya).
-- Quest: kalahkan 5 Slime, lalu kembali ke Tetua Desa.
-- Dialog NPC dan hadiah quest.
-- Simpan otomatis saat menekan F5 (PC); data tersimpan di `user://eldoria_save.json`.
+## Current features
 
-## Cara menjalankan
-1. Install Godot 4.3 atau versi 4.x yang kompatibel.
-2. Download ZIP repository ini atau clone repository.
-3. Buka Godot Project Manager → Import → pilih file `project.godot`.
-4. Tekan F6/F5 atau tombol Play untuk menjalankan.
+- Three explorable areas: village, forest, and shadow dungeon.
+- Procedural pixel-art hero and NPC with a simple walking animation.
+- Real-time combat, enemy health bars, and a large dungeon boss.
+- Character progression: HP, level, XP, gold.
+- Inventory with Potion, Slime Gel, Forest Herb, and Boss Core.
+- Potion healing, weapon upgrades, and armor upgrades.
+- Quest to defeat five forest Slimes, then unlock the dungeon.
+- Boss reward and persistent save data in `user://eldoria_save.json`.
+- Keyboard controls and touch controls for Android.
 
-## Kontrol
-- WASD / tombol panah: bergerak.
-- Space: serang.
-- E: bicara dengan Tetua Desa.
-- F5: simpan progress.
-- Android: joystick kiri, tombol SERANG kanan bawah, BICARA kanan atas.
+## Open the project
 
-## Struktur
-- `project.godot` — konfigurasi project.
-- `scenes/main.tscn` — scene utama.
-- `scripts/game.gd` — logika game, render dunia, kontrol, combat, quest, dan save/load.
+1. Install Godot 4.x.
+2. Download the ZIP from the `new-rpg-game` branch or clone this repository.
+3. In Godot Project Manager choose **Import** and select `project.godot`.
+4. Open the project and press **Run**.
 
-## Export Android
-Buka Project → Export, tambahkan preset Android, lalu ikuti panduan resmi Godot untuk menyiapkan Android SDK dan export templates. Project ini belum menyertakan APK; ZIP berisi source project Godot yang bisa diedit.
+## Controls
 
-## Catatan pengembangan
-Ini adalah fondasi/prototype yang bisa dikembangkan lagi dengan sprite pixel-art, animasi, inventory, equipment, dungeon, boss, audio, dan sistem quest lebih luas.
+| Action | Desktop | Android |
+|---|---|---|
+| Move | WASD / Arrow keys | Virtual joystick |
+| Attack | Space | Red attack button |
+| Talk / interact | E | Gold button |
+| Open inventory | I | Blue bag button |
+| Use potion | H | Inventory button |
+| Upgrade weapon | 1 | Inventory button |
+| Upgrade armor | 2 | Inventory button |
+| Save | F5 / auto-save | Auto-save on pause/close |
+
+## Progression route
+
+1. Speak with the Elder in the village.
+2. Enter the forest through the eastern gate.
+3. Defeat five Slimes and return to the Elder.
+4. Collect the quest reward; the northern dungeon gate unlocks.
+5. Enter the dungeon, defeat the Shadow Boss, and collect the Boss Core.
+
+## Project structure
+
+- `project.godot` — Godot project configuration.
+- `scenes/main.tscn` — main scene.
+- `scripts/game.gd` — game loop, procedural visuals, combat, zones, inventory, upgrades, quest, and save/load.
+
+## Android export
+
+This repository contains the editable Godot source project, not a prebuilt APK. Configure an Android export preset in Godot and install the Android build template, SDK, and JDK as described in the official [Godot Android export documentation](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html).
+
+## Development notes
+
+The visual characters and environment are currently drawn from GDScript primitives in a pixel-art style. Dedicated sprite sheets, frame-based animation resources, sound effects, richer collision/physics, and more quest content can be added in later iterations. This source has not yet been run through the Godot editor in this environment, so please open it in Godot 4.x and check the debugger before exporting.

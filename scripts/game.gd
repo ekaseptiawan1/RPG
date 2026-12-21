@@ -1,30 +1,44 @@
 extends Node2D
+## Dawn of Eldoria - expanded RPG prototype.
+## Godot 4.x, self-contained procedural pixel-art visuals.
 
 const SAVE_PATH := "user://eldoria_save.json"
 const WORLD_SIZE := Vector2(1600, 1100)
-const PLAYER_SPEED := 220.0
-const ENEMY_SPEED := 76.0
+const PLAYER_SPEED := 205.0
+const ENEMY_SPEED := 70.0
 
 var player_pos := Vector2(420, 520)
-var player_hp := 100
-var max_hp := 100
+var player_hp := 120
+var max_hp := 120
 var player_level := 1
 var player_xp := 0
-var gold := 0
-var potions := 2
-var quest_kills := 0
-var quest_complete := false
+var gold := 35
+var potions := 3
+var weapon_level := 1
+var armor_level := 0
+var inventory := {"Potion": 3, "Slime Gel": 0, "Forest Herb": 0, "Boss Core": 0}
 var enemies: Array[Dictionary] = []
 var npc_pos := Vector2(650, 500)
+var zone := "village"
 var move_touch := Vector2.ZERO
 var attack_touch := false
 var attack_cooldown := 0.0
 var hurt_cooldown := 0.0
-var message := "Temukan tetua desa dan bantu bersihkan hutan!"
+var attack_flash := 0.0
+var anim_time := 0.0
+var facing := Vector2.DOWN
+var message := "Temui Tetua Desa. Tekan E untuk berbicara."
 var message_timer := 5.0
 var dialogue_open := false
+var inventory_open := false
 var game_finished := false
+var boss_defeated := false
+var quest_kills := 0
+var quest_complete := false
+var reward_claimed := false
 var rng := RandomNumberGenerator.new()
+var dialogue_text := ""
+var boss_spawned := false
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
@@ -32,20 +46,20 @@ func _notification(what: int) -> void:
 
 func _ready() -> void:
 	rng.randomize()
-	_spawn_enemies()
+	_spawn_zone_enemies()
 	_load_game()
-	queue_redraw()
 
 func _process(delta: float) -> void:
+	anim_time += delta
+	attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
+	attack_flash = maxf(0.0, attack_flash - delta)
+	message_timer = maxf(0.0, message_timer - delta)
 	if game_finished:
 		queue_redraw()
 		return
 
-	attack_cooldown = maxf(0.0, attack_cooldown - delta)
-	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
-	message_timer = maxf(0.0, message_timer - delta)
-
-	if not dialogue_open:
+	if not dialogue_open and not inventory_open:
 		var direction := Vector2.ZERO
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1.0
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1.0
@@ -55,290 +69,427 @@ func _process(delta: float) -> void:
 			direction = move_touch
 		if direction.length() > 1.0:
 			direction = direction.normalized()
-		player_pos += direction * PLAYER_SPEED * delta
-		player_pos.x = clampf(player_pos.x, 36.0, WORLD_SIZE.x - 36.0)
-		player_pos.y = clampf(player_pos.y, 36.0, WORLD_SIZE.y - 36.0)
-
+		if direction.length() > 0.05:
+			facing = direction.normalized()
+			player_pos += direction.normalized() * PLAYER_SPEED * delta
+			player_pos.x = clampf(player_pos.x, 30.0, WORLD_SIZE.x - 30.0)
+			player_pos.y = clampf(player_pos.y, 30.0, WORLD_SIZE.y - 30.0)
 		if Input.is_key_pressed(KEY_SPACE) or attack_touch:
 			_attack()
-
-
-	_update_enemies(delta)
+		_check_zone_gate()
+		_update_enemies(delta)
 	queue_redraw()
 
-func _spawn_enemies() -> void:
+func _spawn_zone_enemies() -> void:
 	enemies.clear()
-	var spots := [
-		Vector2(900, 400), Vector2(1080, 570), Vector2(1220, 360),
-		Vector2(950, 790), Vector2(1320, 760), Vector2(760, 850),
-		Vector2(1180, 940), Vector2(1420, 560)
-	]
-	for spot in spots:
-		enemies.append({"pos": spot, "hp": 3, "hit_timer": 0.0, "alive": true})
+	if zone == "village":
+		return
+	if zone == "forest":
+		var spots := [Vector2(900,400), Vector2(1080,570), Vector2(1220,360), Vector2(950,790), Vector2(1320,760), Vector2(760,850), Vector2(1180,940), Vector2(1420,560)]
+		for p in spots:
+			enemies.append({"pos":p, "hp":3, "max_hp":3, "alive":true, "kind":"slime", "hit_timer":0.0})
+	elif zone == "dungeon":
+		var spots := [Vector2(360,330), Vector2(580,720), Vector2(1040,330), Vector2(1250,760)]
+		for p in spots:
+			enemies.append({"pos":p, "hp":5, "max_hp":5, "alive":true, "kind":"shade", "hit_timer":0.0})
+		if not boss_defeated:
+			enemies.append({"pos":Vector2(1250,520), "hp":40, "max_hp":40, "alive":true, "kind":"boss", "hit_timer":0.0})
 
 func _update_enemies(delta: float) -> void:
-	for i in range(enemies.size() - 1, -1, -1):
-		var enemy: Dictionary = enemies[i]
-		if not enemy["alive"]:
+	for i in range(enemies.size()):
+		var e: Dictionary = enemies[i]
+		if not e["alive"]:
 			continue
-		enemy["hit_timer"] = maxf(0.0, float(enemy["hit_timer"]) - delta)
-		var pos: Vector2 = enemy["pos"]
-		var distance := pos.distance_to(player_pos)
-		if distance < 330.0 and distance > 30.0:
-			pos += (player_pos - pos).normalized() * ENEMY_SPEED * delta
-		elif distance <= 34.0 and enemy["hit_timer"] <= 0.0 and hurt_cooldown <= 0.0:
-			player_hp -= 8
-			hurt_cooldown = 0.65
-			enemy["hit_timer"] = 1.0
-			_set_message("Aduh! Kamu terkena serangan Slime.")
+		e["hit_timer"] = maxf(0.0, float(e["hit_timer"]) - delta)
+		var pos: Vector2 = e["pos"]
+		var dist := pos.distance_to(player_pos)
+		var speed := ENEMY_SPEED
+		if e["kind"] == "boss": speed = 48.0
+		if dist < 390.0 and dist > 34.0:
+			pos += (player_pos - pos).normalized() * speed * delta
+		elif dist <= 38.0 and e["hit_timer"] <= 0.0 and hurt_cooldown <= 0.0:
+			var damage := 9 if e["kind"] != "boss" else 20
+			player_hp -= maxi(1, damage - armor_level * 3)
+			hurt_cooldown = 0.75
+			e["hit_timer"] = 1.1
+			_set_message("Kamu terkena serangan! -%d HP" % maxi(1, damage - armor_level * 3))
 			if player_hp <= 0:
 				player_hp = 0
 				game_finished = true
-				_set_message("Kamu tumbang! Tekan R untuk mencoba lagi.")
-		enemy["pos"] = pos
-		enemies[i] = enemy
+		e["pos"] = pos
+		enemies[i] = e
 
 func _attack() -> void:
-	if attack_cooldown > 0.0 or dialogue_open:
+	if attack_cooldown > 0.0 or dialogue_open or inventory_open:
 		return
-	attack_cooldown = 0.42
-	var hit_any := false
-	for i in range(enemies.size() - 1, -1, -1):
-		var enemy: Dictionary = enemies[i]
-		if enemy["alive"] and player_pos.distance_to(enemy["pos"]) < 92.0:
-			enemy["hp"] = int(enemy["hp"]) - 1
-			hit_any = true
-			if int(enemy["hp"]) <= 0:
-				enemy["alive"] = false
-				gold += 5
-				player_xp += 20
-				_save_game()
-				quest_kills += 1
-				_set_message("Slime dikalahkan! +5 gold, +20 XP.")
-				_check_level()
-				if quest_kills >= 5 and not quest_complete:
-					quest_complete = true
-					_set_message("Quest selesai! Kembali bicara dengan Tetua.")
-			else:
-				_set_message("Serangan mengenai Slime!")
-			enemies[i] = enemy
-			break
-	if not hit_any:
+	attack_cooldown = 0.38
+	attack_flash = 0.16
+	var best_index := -1
+	var best_dist := 105.0
+	for i in range(enemies.size()):
+		var e: Dictionary = enemies[i]
+		if e["alive"]:
+			var d: float = player_pos.distance_to(e["pos"])
+			if d < best_dist:
+				best_dist = d
+				best_index = i
+	if best_index < 0:
 		_set_message("Tidak ada musuh dalam jangkauan.")
+		return
+	var target: Dictionary = enemies[best_index]
+	var damage := 1 + weapon_level
+	target["hp"] = int(target["hp"]) - damage
+	if int(target["hp"]) <= 0:
+		target["alive"] = false
+		if target["kind"] == "boss":
+			boss_defeated = true
+			inventory["Boss Core"] = int(inventory.get("Boss Core",0)) + 1
+			gold += 100
+			player_xp += 150
+			_set_message("BOSS TUMBANG! +100 Gold, Boss Core, +150 XP!")
+		else:
+			gold += 7 if target["kind"] == "shade" else 5
+			player_xp += 25 if target["kind"] == "shade" else 20
+			inventory["Slime Gel"] = int(inventory.get("Slime Gel",0)) + (1 if target["kind"] == "slime" else 0)
+			inventory["Forest Herb"] = int(inventory.get("Forest Herb",0)) + (1 if rng.randf() < 0.25 else 0)
+			quest_kills += 1 if target["kind"] == "slime" else 0
+			_set_message("Musuh dikalahkan! Loot dan XP didapat.")
+		_check_level()
+		if quest_kills >= 5:
+			quest_complete = true
+		_save_game()
+	else:
+		_set_message("Serangan mengenai musuh! -%d HP" % damage)
+	enemies[best_index] = target
 
 func _check_level() -> void:
-	var needed := player_level * 100
-	if player_xp >= needed:
-		player_xp -= needed
+	while player_xp >= player_level * 100:
+		player_xp -= player_level * 100
 		player_level += 1
-		max_hp += 20
+		max_hp += 15
 		player_hp = max_hp
-		_set_message("LEVEL UP! Kamu sekarang level %d." % player_level)
+		_set_message("LEVEL UP! Sekarang level %d." % player_level)
 
 func _interact() -> void:
-	if player_pos.distance_to(npc_pos) > 115.0:
-		_set_message("Dekati Tetua Desa untuk berbicara.")
-		return
-	dialogue_open = true
-	if quest_complete:
-		dialogue_text = "Hebat, pahlawan! Hutan kini lebih aman. Terimalah 50 gold sebagai hadiah.\n\nKetuk LANJUT untuk menutup."
-		if not reward_claimed:
-			gold += 50
+	if zone == "village" and player_pos.distance_to(npc_pos) < 130.0:
+		dialogue_open = true
+		if quest_complete and not reward_claimed:
+			dialogue_text = "Luar biasa! Hutan kembali aman. Terima 60 Gold sebagai hadiah.\nMisi berikutnya: jelajahi gerbang dungeon di utara."
+			gold += 60
 			reward_claimed = true
+		elif quest_complete:
+			dialogue_text = "Terima kasih, pahlawan. Gerbang dungeon di utara desa kini terbuka. Hati-hati!"
+		else:
+			dialogue_text = "Slime menyerang hutan timur! Kalahkan 5 Slime lalu kembali kepadaku.\nKamu bisa menemukan Potion dari peti dan monster."
+	elif zone == "village":
+		_set_message("Dekati Tetua Desa untuk berbicara.")
 	else:
-		dialogue_text = "Salam, petualang! Slime mengganggu hutan di sebelah timur.\nKalahkan 5 Slime lalu kembali kepadaku.\n\nKetuk LANJUT untuk menutup."
-	_set_message("")
+		_set_message("Jelajahi area ini. Cari jalan kembali ke desa.")
 
-var dialogue_text := ""
-var reward_claimed := false
+func _check_zone_gate() -> void:
+	if zone == "village" and player_pos.x > 1490.0 and player_pos.y > 430.0 and player_pos.y < 680.0:
+		_change_zone("forest", Vector2(90,520))
+	elif zone == "forest" and player_pos.x < 55.0:
+		_change_zone("village", Vector2(1450,550))
+	elif zone == "village" and player_pos.y < 55.0 and player_pos.x > 700.0 and player_pos.x < 1000.0:
+		if quest_complete:
+			_change_zone("dungeon", Vector2(100,520))
+		else:
+			_set_message("Gerbang dungeon terkunci. Selesaikan misi Tetua dahulu.")
+	elif zone == "dungeon" and player_pos.y > 1040.0:
+		_change_zone("village", Vector2(850,100))
+
+func _change_zone(next_zone: String, spawn: Vector2) -> void:
+	zone = next_zone
+	player_pos = spawn
+	_spawn_zone_enemies()
+	_set_message("Memasuki area: " + zone.to_upper())
+	_save_game()
 
 func _close_dialogue() -> void:
 	dialogue_open = false
-	_set_message("Jelajahi hutan dan kalahkan Slime!")
+	_set_message("Petualangan menanti!")
 
-func _set_message(text: String) -> void:
-	message = text
-	message_timer = 3.2
+func _use_potion() -> void:
+	if potions <= 0:
+		_set_message("Potion habis!")
+		return
+	if player_hp >= max_hp:
+		_set_message("HP masih penuh.")
+		return
+	potions -= 1
+	inventory["Potion"] = potions
+	player_hp = mini(max_hp, player_hp + 55)
+	_set_message("Potion digunakan. +55 HP.")
+	_save_game()
+
+func _buy_weapon() -> void:
+	var cost := weapon_level * 50
+	if gold < cost:
+		_set_message("Gold tidak cukup. Butuh %d." % cost)
+		return
+	gold -= cost
+	weapon_level += 1
+	_set_message("Senjata ditingkatkan ke level %d!" % weapon_level)
+	_save_game()
+
+func _buy_armor() -> void:
+	var cost := (armor_level + 1) * 45
+	if gold < cost:
+		_set_message("Gold tidak cukup. Butuh %d." % cost)
+		return
+	gold -= cost
+	armor_level += 1
+	_set_message("Armor ditingkatkan ke level %d!" % armor_level)
+	_save_game()
+
+func _set_message(value: String) -> void:
+	message = value
+	message_timer = 3.5
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_R and game_finished:
-			_restart()
-		if event.keycode == KEY_E and not dialogue_open and not game_finished:
-			_interact()
-		if event.keycode == KEY_F5:
-			_save_game()
-		if event.keycode == KEY_ESCAPE and dialogue_open:
-			_close_dialogue()
+		match event.keycode:
+			KEY_E:
+				if dialogue_open: _close_dialogue()
+				elif not inventory_open: _interact()
+			KEY_I:
+				inventory_open = not inventory_open
+			KEY_ESCAPE:
+				if dialogue_open: _close_dialogue()
+				elif inventory_open: inventory_open = false
+			KEY_H:
+				_use_potion()
+			KEY_1:
+				_buy_weapon()
+			KEY_2:
+				_buy_armor()
+			KEY_F5:
+				_save_game()
+			KEY_R:
+				if game_finished: _restart()
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			var p: Vector2 = event.position
 			if dialogue_open:
-				if Rect2(340, 330, 280, 70).has_point(p):
-					_close_dialogue()
+				_close_dialogue()
+			elif inventory_open:
+				if p.x > 650.0: inventory_open = false
+				elif p.y > 290.0 and p.y < 350.0: _use_potion()
+				elif p.y >= 350.0 and p.y < 400.0: _buy_weapon()
+				elif p.y >= 400.0: _buy_armor()
 			elif game_finished:
-				if Rect2(340, 330, 280, 70).has_point(p):
-					_restart()
+				_restart()
+			elif p.x > 700 and p.y > 380 and p.y < 520:
+				inventory_open = true
 			elif p.x > 745 and p.y > 330:
 				attack_touch = true
 			elif p.x > 745 and p.y < 190:
 				_interact()
 			elif p.x < 270 and p.y > 280:
-				move_touch = (p - Vector2(130, 420)).normalized()
+				move_touch = (p - Vector2(130,420)).normalized()
 		else:
 			attack_touch = false
 			move_touch = Vector2.ZERO
 	if event is InputEventScreenDrag:
 		var p: Vector2 = event.position
 		if p.x < 290 and p.y > 260:
-			move_touch = (p - Vector2(130, 420)).normalized()
+			move_touch = (p - Vector2(130,420)).normalized()
 
 func _restart() -> void:
-	player_pos = Vector2(420, 520)
+	player_pos = Vector2(420,520)
 	player_hp = max_hp
-	player_level = 1
-	player_xp = 0
-	gold = 0
-	potions = 2
-	quest_kills = 0
-	quest_complete = false
-	reward_claimed = false
 	game_finished = false
-	dialogue_open = false
-	_spawn_enemies()
-	_set_message("Petualangan baru dimulai!")
+	_set_message("Kamu kembali bangkit!")
+	_save_game()
 
 func _save_game() -> void:
 	var data := {
-		"player_pos": [player_pos.x, player_pos.y],
-		"player_hp": player_hp, "max_hp": max_hp,
-		"player_level": player_level, "player_xp": player_xp,
-		"gold": gold, "potions": potions,
-		"quest_kills": quest_kills, "quest_complete": quest_complete,
-		"reward_claimed": reward_claimed
+		"player_pos":[player_pos.x,player_pos.y], "player_hp":player_hp, "max_hp":max_hp,
+		"player_level":player_level, "player_xp":player_xp, "gold":gold, "potions":potions,
+		"weapon_level":weapon_level, "armor_level":armor_level, "inventory":inventory,
+		"zone":zone, "quest_kills":quest_kills, "quest_complete":quest_complete,
+		"reward_claimed":reward_claimed, "boss_defeated":boss_defeated
 	}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(data))
-		_set_message("Progress berhasil disimpan!")
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+		_set_message("Progress tersimpan.")
 
 func _load_game() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null:
-		return
-	var parsed = JSON.parse_string(file.get_as_text())
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return
-	var data: Dictionary = parsed
-	var saved_pos = data.get("player_pos", [420.0, 520.0])
-	if saved_pos is Array and saved_pos.size() == 2:
-		player_pos = Vector2(float(saved_pos[0]), float(saved_pos[1]))
-	player_hp = int(data.get("player_hp", 100))
-	max_hp = int(data.get("max_hp", 100))
-	player_level = int(data.get("player_level", 1))
-	player_xp = int(data.get("player_xp", 0))
-	gold = int(data.get("gold", 0))
-	potions = int(data.get("potions", 2))
-	quest_kills = int(data.get("quest_kills", 0))
-	quest_complete = bool(data.get("quest_complete", false))
-	reward_claimed = bool(data.get("reward_claimed", false))
+	if not FileAccess.file_exists(SAVE_PATH): return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null: return
+	var parsed = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY: return
+	var d: Dictionary = parsed
+	var p = d.get("player_pos",[420.0,520.0])
+	if p is Array and p.size() == 2: player_pos = Vector2(float(p[0]),float(p[1]))
+	player_hp = int(d.get("player_hp",120))
+	max_hp = int(d.get("max_hp",120))
+	player_level = int(d.get("player_level",1))
+	player_xp = int(d.get("player_xp",0))
+	gold = int(d.get("gold",35))
+	potions = int(d.get("potions",3))
+	weapon_level = int(d.get("weapon_level",1))
+	armor_level = int(d.get("armor_level",0))
+	inventory = d.get("inventory",inventory)
+	zone = str(d.get("zone","village"))
+	quest_kills = int(d.get("quest_kills",0))
+	quest_complete = bool(d.get("quest_complete",false))
+	reward_claimed = bool(d.get("reward_claimed",false))
+	boss_defeated = bool(d.get("boss_defeated",false))
+	_spawn_zone_enemies()
 
 func _draw() -> void:
 	var screen := get_viewport_rect().size
 	var camera := player_pos - screen * 0.5
-	_draw_world(camera, screen)
-	_draw_character(player_pos - camera, Color(0.28, 0.72, 0.95), "KAMU")
-	_draw_character(npc_pos - camera, Color(0.95, 0.78, 0.32), "TETUA")
-	for enemy in enemies:
-		if enemy["alive"]:
-			_draw_enemy(enemy, camera)
+	_draw_world(camera,screen)
+	if zone == "village":
+		_draw_pixel_character(npc_pos-camera,Color(0.95,0.72,0.30),false)
+	for e in enemies:
+		if e["alive"]: _draw_enemy(e,camera)
+	_draw_pixel_character(player_pos-camera,Color(0.28,0.68,0.96),true)
 	_draw_hud(screen)
 	_draw_touch_controls(screen)
-	if dialogue_open:
-		_draw_dialogue(screen)
-	if game_finished:
-		_draw_game_over(screen)
+	if dialogue_open: _draw_dialogue(screen)
+	if inventory_open: _draw_inventory(screen)
+	if game_finished: _draw_game_over(screen)
 
 func _draw_world(camera: Vector2, screen: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, screen), Color(0.12, 0.25, 0.17))
-	var tile := 64
-	var start_x := int(maxf(0.0, camera.x) / tile) * tile
-	var start_y := int(maxf(0.0, camera.y) / tile) * tile
-	for x in range(start_x, mini(int(camera.x + screen.x + tile), int(WORLD_SIZE.x)), tile):
-		for y in range(start_y, mini(int(camera.y + screen.y + tile), int(WORLD_SIZE.y)), tile):
-			var shade := 0.015 if ((x / tile + y / tile) % 2 == 0) else 0.0
-			draw_rect(Rect2(Vector2(x, y) - camera, Vector2(tile - 2, tile - 2)), Color(0.19 + shade, 0.34 + shade, 0.21 + shade))
-	# Stone path leading from the village to the forest.
-	for i in range(13):
-		var path_pos := Vector2(450 + i * 42, 520 + sin(float(i) * 0.4) * 22) - camera
-		draw_rect(Rect2(path_pos, Vector2(36, 28)), Color(0.43, 0.39, 0.29))
-	# Trees are decorative landmarks around the map.
-	for tree in [Vector2(250,250), Vector2(340,330), Vector2(520,250), Vector2(730,280), Vector2(850,220), Vector2(1030,260), Vector2(1450,300), Vector2(300,780), Vector2(520,900), Vector2(850,980), Vector2(1450,900), Vector2(1500,700)]:
-		var p := tree - camera
-		draw_circle(p + Vector2(0, 13), 22, Color(0.10, 0.16, 0.10))
-		draw_circle(p, 25, Color(0.12, 0.39, 0.20))
-		draw_circle(p + Vector2(-7, -8), 12, Color(0.20, 0.50, 0.25))
-	draw_rect(Rect2(-camera, WORLD_SIZE), Color(0,0,0,0), false, 5.0)
+	var base := Color(0.20,0.34,0.22)
+	if zone == "village": base = Color(0.30,0.36,0.24)
+	elif zone == "dungeon": base = Color(0.16,0.15,0.21)
+	draw_rect(Rect2(Vector2.ZERO,screen),base)
+	var tile := 48
+	var sx := int(maxf(0.0,camera.x)/tile)*tile
+	var sy := int(maxf(0.0,camera.y)/tile)*tile
+	for x in range(sx,mini(int(camera.x+screen.x+tile),int(WORLD_SIZE.x)),tile):
+		for y in range(sy,mini(int(camera.y+screen.y+tile),int(WORLD_SIZE.y)),tile):
+			var v := 0.025 if ((x/tile+y/tile)%2==0) else 0.0
+			var c := base.lightened(v)
+			draw_rect(Rect2(Vector2(x,y)-camera,Vector2(tile-2,tile-2)),c)
+	if zone == "village":
+		draw_rect(Rect2(Vector2(270,350)-camera,Vector2(260,210)),Color(0.46,0.32,0.20))
+		draw_rect(Rect2(Vector2(300,300)-camera,Vector2(200,65)),Color(0.55,0.19,0.16))
+		draw_rect(Rect2(Vector2(320,390)-camera,Vector2(55,85)),Color(0.20,0.14,0.12))
+		draw_string(ThemeDB.fallback_font,Vector2(320,285)-camera,"PONDOK TETUA",HORIZONTAL_ALIGNMENT_LEFT,200,14,Color.WHITE)
+		_draw_gate(Vector2(1510,550)-camera,"HUTAN")
+		_draw_gate(Vector2(850,25)-camera,"DUNGEON")
+	elif zone == "forest":
+		for t in [Vector2(250,250),Vector2(340,330),Vector2(520,250),Vector2(730,280),Vector2(850,220),Vector2(1030,260),Vector2(1450,300),Vector2(300,780),Vector2(520,900),Vector2(850,980),Vector2(1450,900),Vector2(1500,700)]:
+			_draw_tree(t-camera)
+		draw_rect(Rect2(Vector2(0,490)-camera,Vector2(1600,90)),Color(0.39,0.32,0.22))
+		_draw_gate(Vector2(25,550)-camera,"DESA")
+	elif zone == "dungeon":
+		for x in range(150,1500,180):
+			draw_rect(Rect2(Vector2(x,150)-camera,Vector2(35,800)),Color(0.25,0.23,0.31))
+		for c in [Vector2(400,400),Vector2(800,300),Vector2(1100,800),Vector2(1350,350)]:
+			draw_circle(c-camera,22,Color(0.30,0.65,0.95,0.25))
+		draw_string(ThemeDB.fallback_font,Vector2(550,100)-camera,"KUIL BAYANGAN",HORIZONTAL_ALIGNMENT_CENTER,400,24,Color(0.75,0.65,0.95))
+	draw_rect(Rect2(-camera,WORLD_SIZE),Color(0,0,0,0),false,5.0)
 
-func _draw_character(pos: Vector2, tint: Color, label: String) -> void:
-	draw_circle(pos + Vector2(0, 14), 15, Color(0, 0, 0, 0.25))
-	draw_circle(pos, 13, tint.darkened(0.25))
-	draw_circle(pos + Vector2(0, -4), 10, tint)
-	draw_circle(pos + Vector2(-4, -6), 2, Color(0.08, 0.08, 0.1))
-	draw_circle(pos + Vector2(4, -6), 2, Color(0.08, 0.08, 0.1))
-	draw_string(ThemeDB.fallback_font, pos + Vector2(-28, -25), label, HORIZONTAL_ALIGNMENT_CENTER, 56, 10, Color.WHITE)
+func _draw_tree(p: Vector2) -> void:
+	draw_rect(Rect2(p+Vector2(-5,8),Vector2(10,25)),Color(0.31,0.18,0.10))
+	draw_rect(Rect2(p+Vector2(-20,-12),Vector2(40,28)),Color(0.08,0.29,0.15))
+	draw_rect(Rect2(p+Vector2(-14,-22),Vector2(28,18)),Color(0.15,0.42,0.20))
+	draw_rect(Rect2(p+Vector2(-5,-26),Vector2(10,8)),Color(0.22,0.53,0.25))
 
-func _draw_enemy(enemy: Dictionary, camera: Vector2) -> void:
-	var p: Vector2 = enemy["pos"] - camera
-	draw_circle(p + Vector2(0, 9), 14, Color(0,0,0,0.25))
-	draw_circle(p, 13, Color(0.35, 0.78, 0.35))
-	draw_circle(p + Vector2(-5,-3), 2, Color(0.08,0.12,0.08))
-	draw_circle(p + Vector2(5,-3), 2, Color(0.08,0.12,0.08))
-	draw_rect(Rect2(p + Vector2(-14,-23), Vector2(28,4)), Color(0.18,0.08,0.08))
-	draw_rect(Rect2(p + Vector2(-14,-23), Vector2(28.0 * float(enemy["hp"]) / 3.0,4)), Color(0.9,0.25,0.2))
+func _draw_gate(p: Vector2, label: String) -> void:
+	draw_rect(Rect2(p+Vector2(-24,-35),Vector2(48,70)),Color(0.42,0.30,0.18))
+	draw_rect(Rect2(p+Vector2(-15,-25),Vector2(30,60)),Color(0.12,0.10,0.13))
+	draw_string(ThemeDB.fallback_font,p+Vector2(-45,52),label,HORIZONTAL_ALIGNMENT_CENTER,90,12,Color.WHITE)
+
+func _draw_pixel_character(p: Vector2, tint: Color, is_player: bool) -> void:
+	var step := sin(anim_time*12.0) * 3.0 if is_player and (move_touch.length()>0.1 or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_D)) else 0.0
+	draw_rect(Rect2(p+Vector2(-10,12),Vector2(20,5)),Color(0,0,0,0.28))
+	# Pixel-art boots and alternating legs create a simple walk cycle.
+	draw_rect(Rect2(p+Vector2(-8,7+step),Vector2(6,9)),Color(0.20,0.13,0.10))
+	draw_rect(Rect2(p+Vector2(2,7-step),Vector2(6,9)),Color(0.20,0.13,0.10))
+	draw_rect(Rect2(p+Vector2(-9,-5),Vector2(18,15)),tint.darkened(0.18))
+	draw_rect(Rect2(p+Vector2(-7,-11),Vector2(14,9)),tint)
+	draw_rect(Rect2(p+Vector2(-6,-21),Vector2(12,11)),Color(0.83,0.62,0.43))
+	draw_rect(Rect2(p+Vector2(-8,-23),Vector2(16,5)),Color(0.25,0.16,0.12))
+	draw_rect(Rect2(p+Vector2(-5,-15),Vector2(2,2)),Color(0.08,0.08,0.08))
+	draw_rect(Rect2(p+Vector2(3,-15),Vector2(2,2)),Color(0.08,0.08,0.08))
+	if is_player:
+		draw_rect(Rect2(p+Vector2(8,-8),Vector2(4,18)),Color(0.72,0.76,0.82))
+		draw_rect(Rect2(p+Vector2(7,-12),Vector2(6,5)),Color(0.95,0.82,0.42))
+	else:
+		draw_rect(Rect2(p+Vector2(-11,-8),Vector2(22,3)),Color(0.85,0.65,0.24))
+	draw_string(ThemeDB.fallback_font,p+Vector2(-35,-29),"KAMU" if is_player else "TETUA",HORIZONTAL_ALIGNMENT_CENTER,70,10,Color.WHITE)
+
+func _draw_enemy(e: Dictionary, camera: Vector2) -> void:
+	var p: Vector2 = e["pos"]-camera
+	if e["kind"] == "boss":
+		draw_rect(Rect2(p+Vector2(-23,-26),Vector2(46,48)),Color(0.34,0.15,0.43))
+		draw_rect(Rect2(p+Vector2(-17,-35),Vector2(34,15)),Color(0.54,0.25,0.62))
+		draw_rect(Rect2(p+Vector2(-16,-15),Vector2(8,6)),Color(1.0,0.25,0.35))
+		draw_rect(Rect2(p+Vector2(8,-15),Vector2(8,6)),Color(1.0,0.25,0.35))
+	else:
+		var tint := Color(0.35,0.78,0.35) if e["kind"]=="slime" else Color(0.45,0.43,0.65)
+		draw_rect(Rect2(p+Vector2(-13,-10),Vector2(26,22)),tint)
+		draw_rect(Rect2(p+Vector2(-8,-16),Vector2(16,8)),tint.lightened(0.18))
+		draw_rect(Rect2(p+Vector2(-6,-5),Vector2(3,3)),Color.BLACK)
+		draw_rect(Rect2(p+Vector2(4,-5),Vector2(3,3)),Color.BLACK)
+	var w := 48.0 if e["kind"]=="boss" else 28.0
+	draw_rect(Rect2(p+Vector2(-w/2,-43),Vector2(w,5)),Color(0.12,0.06,0.08))
+	draw_rect(Rect2(p+Vector2(-w/2,-43),Vector2(w*float(e["hp"])/float(e["max_hp"]),5)),Color(0.9,0.22,0.20))
 
 func _draw_hud(screen: Vector2) -> void:
-	draw_rect(Rect2(14, 14, 300, 94), Color(0.035,0.055,0.065,0.88), true, 12)
-	draw_string(ThemeDB.fallback_font, Vector2(28, 39), "DAWN OF ELDORIA", HORIZONTAL_ALIGNMENT_LEFT, 260, 17, Color(0.95,0.82,0.48))
-	draw_string(ThemeDB.fallback_font, Vector2(28, 62), "LV %d   HP %d/%d" % [player_level, player_hp, max_hp], HORIZONTAL_ALIGNMENT_LEFT, 260, 14, Color.WHITE)
-	draw_rect(Rect2(28, 72, 180, 9), Color(0.22,0.12,0.12))
-	draw_rect(Rect2(28, 72, 180.0 * float(player_hp) / float(max_hp), 9), Color(0.85,0.22,0.22))
-	draw_string(ThemeDB.fallback_font, Vector2(28, 98), "XP %d/%d    GOLD %d" % [player_xp, player_level * 100, gold], HORIZONTAL_ALIGNMENT_LEFT, 270, 12, Color(0.95,0.85,0.55))
-	draw_rect(Rect2(screen.x - 260, 14, 246, 70), Color(0.035,0.055,0.065,0.88), true, 10)
-	draw_string(ThemeDB.fallback_font, Vector2(screen.x - 246, 39), "MISI: BERSIHKAN HUTAN", HORIZONTAL_ALIGNMENT_LEFT, 220, 13, Color(0.95,0.82,0.48))
-	draw_string(ThemeDB.fallback_font, Vector2(screen.x - 246, 62), "Slime: %d/5" % mini(quest_kills, 5), HORIZONTAL_ALIGNMENT_LEFT, 220, 14, Color.WHITE)
-	if message_timer > 0.0 and message != "":
-		draw_rect(Rect2(screen.x * 0.5 - 260, 112, 520, 36), Color(0.02,0.04,0.05,0.82), true, 8)
-		draw_string(ThemeDB.fallback_font, Vector2(screen.x * 0.5 - 244, 136), message, HORIZONTAL_ALIGNMENT_LEFT, 488, 13, Color.WHITE)
-	draw_string(ThemeDB.fallback_font, Vector2(18, screen.y - 16), "WASD/ARROW: GERAK   SPACE: SERANG   E: BICARA   AUTO-SAVE", HORIZONTAL_ALIGNMENT_LEFT, 700, 11, Color(1,1,1,0.7))
+	draw_rect(Rect2(12,12,310,112),Color(0.025,0.035,0.055,0.92),true,10)
+	draw_string(ThemeDB.fallback_font,Vector2(26,37),"DAWN OF ELDORIA",HORIZONTAL_ALIGNMENT_LEFT,280,17,Color(0.96,0.80,0.43))
+	draw_string(ThemeDB.fallback_font,Vector2(26,60),"LV %d   HP %d/%d" % [player_level,player_hp,max_hp],HORIZONTAL_ALIGNMENT_LEFT,280,14,Color.WHITE)
+	draw_rect(Rect2(26,70,190,9),Color(0.22,0.10,0.12))
+	draw_rect(Rect2(26,70,190.0*float(player_hp)/float(max_hp),9),Color(0.86,0.22,0.20))
+	draw_string(ThemeDB.fallback_font,Vector2(26,98),"XP %d/%d   GOLD %d" % [player_xp,player_level*100,gold],HORIZONTAL_ALIGNMENT_LEFT,280,12,Color(0.98,0.84,0.50))
+	draw_string(ThemeDB.fallback_font,Vector2(26,115),"AREA: "+zone.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,280,11,Color(0.72,0.82,0.90))
+	draw_rect(Rect2(screen.x-250,12,238,86),Color(0.025,0.035,0.055,0.92),true,10)
+	draw_string(ThemeDB.fallback_font,Vector2(screen.x-236,37),"MISI HUTAN: %d/5" % mini(quest_kills,5),HORIZONTAL_ALIGNMENT_LEFT,220,13,Color(0.96,0.80,0.43))
+	draw_string(ThemeDB.fallback_font,Vector2(screen.x-236,59),"Senjata +%d  Armor +%d" % [weapon_level,armor_level],HORIZONTAL_ALIGNMENT_LEFT,220,12,Color.WHITE)
+	draw_string(ThemeDB.fallback_font,Vector2(screen.x-236,81),"Potion: %d  (H)" % potions,HORIZONTAL_ALIGNMENT_LEFT,220,12,Color.WHITE)
+	if message_timer>0 and message!="":
+		draw_rect(Rect2(screen.x*0.5-250,112,500,34),Color(0.02,0.03,0.05,0.88),true,8)
+		draw_string(ThemeDB.fallback_font,Vector2(screen.x*0.5-235,134),message,HORIZONTAL_ALIGNMENT_LEFT,470,12,Color.WHITE)
+	draw_string(ThemeDB.fallback_font,Vector2(18,screen.y-15),"WASD: GERAK  SPACE: SERANG  E: INTERAKSI  I: TAS  H: POTION  1/2: UPGRADE",HORIZONTAL_ALIGNMENT_LEFT,850,10,Color(1,1,1,0.72))
 
 func _draw_touch_controls(screen: Vector2) -> void:
-	draw_circle(Vector2(130, 420), 58, Color(0.03,0.05,0.06,0.35))
-	draw_circle(Vector2(130, 420) + move_touch * 27.0, 23, Color(0.78,0.86,0.9,0.48))
-	draw_circle(Vector2(screen.x - 105, screen.y - 105), 48, Color(0.75,0.18,0.15,0.65))
-	draw_string(ThemeDB.fallback_font, Vector2(screen.x - 140, screen.y - 98), "SERANG", HORIZONTAL_ALIGNMENT_CENTER, 70, 13, Color.WHITE)
-	draw_circle(Vector2(screen.x - 95, 105), 30, Color(0.85,0.68,0.25,0.65))
-	draw_string(ThemeDB.fallback_font, Vector2(screen.x - 127, 110), "BICARA", HORIZONTAL_ALIGNMENT_CENTER, 64, 10, Color.WHITE)
+	draw_circle(Vector2(130,420),58,Color(0.03,0.05,0.06,0.36))
+	draw_circle(Vector2(130,420)+move_touch*27,22,Color(0.8,0.88,0.95,0.48))
+	draw_circle(Vector2(screen.x-105,screen.y-105),47,Color(0.75,0.18,0.15,0.68))
+	draw_string(ThemeDB.fallback_font,Vector2(screen.x-140,screen.y-98),"SERANG",HORIZONTAL_ALIGNMENT_CENTER,70,13,Color.WHITE)
+	draw_circle(Vector2(screen.x-95,105),30,Color(0.85,0.68,0.25,0.68))
+	draw_string(ThemeDB.fallback_font,Vector2(screen.x-127,110),"BICARA",HORIZONTAL_ALIGNMENT_CENTER,64,10,Color.WHITE)
+	draw_circle(Vector2(screen.x-205,screen.y-80),28,Color(0.25,0.45,0.75,0.68))
+	draw_string(ThemeDB.fallback_font,Vector2(screen.x-231,screen.y-75),"TAS",HORIZONTAL_ALIGNMENT_CENTER,52,11,Color.WHITE)
 
 func _draw_dialogue(screen: Vector2) -> void:
-	draw_rect(Rect2(0, 0, screen.x, screen.y), Color(0,0,0,0.48))
-	draw_rect(Rect2(170, 170, 620, 220), Color(0.055,0.075,0.09,0.98), true, 16)
-	draw_string(ThemeDB.fallback_font, Vector2(200, 210), "TETUA DESA", HORIZONTAL_ALIGNMENT_LEFT, 540, 22, Color(0.95,0.82,0.48))
+	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.55))
+	draw_rect(Rect2(140,150,680,240),Color(0.045,0.06,0.09,0.98),true,14)
+	draw_string(ThemeDB.fallback_font,Vector2(175,195),"TETUA DESA",HORIZONTAL_ALIGNMENT_LEFT,600,22,Color(0.96,0.80,0.43))
 	var lines := dialogue_text.split("\n")
 	for i in range(lines.size()):
-		draw_string(ThemeDB.fallback_font, Vector2(200, 252 + i * 25), lines[i], HORIZONTAL_ALIGNMENT_LEFT, 550, 15, Color.WHITE)
-	draw_rect(Rect2(340, 330, 280, 54), Color(0.55,0.36,0.13), true, 10)
-	draw_string(ThemeDB.fallback_font, Vector2(340, 364), "LANJUT", HORIZONTAL_ALIGNMENT_CENTER, 280, 18, Color.WHITE)
+		draw_string(ThemeDB.fallback_font,Vector2(175,240+i*27),lines[i],HORIZONTAL_ALIGNMENT_LEFT,610,15,Color.WHITE)
+	draw_rect(Rect2(360,330,240,48),Color(0.55,0.36,0.13),true,9)
+	draw_string(ThemeDB.fallback_font,Vector2(360,361),"LANJUT",HORIZONTAL_ALIGNMENT_CENTER,240,17,Color.WHITE)
+
+func _draw_inventory(screen: Vector2) -> void:
+	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.65))
+	draw_rect(Rect2(170,70,620,410),Color(0.055,0.07,0.10,0.98),true,14)
+	draw_string(ThemeDB.fallback_font,Vector2(205,112),"TAS & PERLENGKAPAN",HORIZONTAL_ALIGNMENT_LEFT,540,23,Color(0.96,0.80,0.43))
+	draw_string(ThemeDB.fallback_font,Vector2(205,155),"Potion: %d     Slime Gel: %d" % [potions,int(inventory.get("Slime Gel",0))],HORIZONTAL_ALIGNMENT_LEFT,540,16,Color.WHITE)
+	draw_string(ThemeDB.fallback_font,Vector2(205,187),"Forest Herb: %d     Boss Core: %d" % [int(inventory.get("Forest Herb",0)),int(inventory.get("Boss Core",0))],HORIZONTAL_ALIGNMENT_LEFT,540,16,Color.WHITE)
+	draw_string(ThemeDB.fallback_font,Vector2(205,230),"SENJATA level %d  | Upgrade: %d Gold (tombol 1)" % [weapon_level,weapon_level*50],HORIZONTAL_ALIGNMENT_LEFT,550,14,Color(0.85,0.88,0.95))
+	draw_string(ThemeDB.fallback_font,Vector2(205,263),"ARMOR level %d  | Upgrade: %d Gold (tombol 2)" % [armor_level,(armor_level+1)*45],HORIZONTAL_ALIGNMENT_LEFT,550,14,Color(0.85,0.88,0.95))
+	draw_rect(Rect2(205,295,230,45),Color(0.18,0.42,0.28),true,8)
+	draw_string(ThemeDB.fallback_font,Vector2(205,323),"GUNAKAN POTION (H)",HORIZONTAL_ALIGNMENT_CENTER,230,13,Color.WHITE)
+	draw_rect(Rect2(205,350,230,42),Color(0.30,0.32,0.48),true,8)
+	draw_string(ThemeDB.fallback_font,Vector2(205,377),"UPGRADE SENJATA (1)",HORIZONTAL_ALIGNMENT_CENTER,230,13,Color.WHITE)
+	draw_rect(Rect2(205,402,230,42),Color(0.38,0.30,0.20),true,8)
+	draw_string(ThemeDB.fallback_font,Vector2(205,429),"UPGRADE ARMOR (2)",HORIZONTAL_ALIGNMENT_CENTER,230,13,Color.WHITE)
+	draw_string(ThemeDB.fallback_font,Vector2(470,440),"Ketuk kanan atas untuk tutup",HORIZONTAL_ALIGNMENT_LEFT,270,12,Color(0.75,0.80,0.88))
 
 func _draw_game_over(screen: Vector2) -> void:
-	draw_rect(Rect2(0,0,screen.x,screen.y), Color(0,0,0,0.65))
-	draw_string(ThemeDB.fallback_font, Vector2(0, 235), "PETUALANGAN BERAKHIR", HORIZONTAL_ALIGNMENT_CENTER, screen.x, 30, Color(0.95,0.45,0.35))
-	draw_string(ThemeDB.fallback_font, Vector2(0, 275), "Tekan R atau tombol di bawah untuk mencoba lagi", HORIZONTAL_ALIGNMENT_CENTER, screen.x, 16, Color.WHITE)
-	draw_rect(Rect2(340, 330, 280, 70), Color(0.45,0.25,0.12), true, 12)
-	draw_string(ThemeDB.fallback_font, Vector2(340, 374), "ULANGI", HORIZONTAL_ALIGNMENT_CENTER, 280, 22, Color.WHITE)
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.keycode == KEY_F5:
-		_save_game()
+	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.72))
+	draw_string(ThemeDB.fallback_font,Vector2(0,235),"KAMU TUMBANG",HORIZONTAL_ALIGNMENT_CENTER,screen.x,32,Color(0.95,0.42,0.34))
+	draw_string(ThemeDB.fallback_font,Vector2(0,278),"Tekan R atau layar untuk bangkit kembali",HORIZONTAL_ALIGNMENT_CENTER,screen.x,16,Color.WHITE)
