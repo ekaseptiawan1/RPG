@@ -242,6 +242,7 @@ func _buy_weapon() -> void:
 		return
 	gold -= cost
 	weapon_level += 1
+	equipment["weapon"] = "Pedang +" + str(weapon_level)
 	_set_message("Senjata ditingkatkan ke level %d!" % weapon_level)
 	_save_game()
 
@@ -252,6 +253,7 @@ func _buy_armor() -> void:
 		return
 	gold -= cost
 	armor_level += 1
+	equipment["armor"] = "Armor +" + str(armor_level)
 	_set_message("Armor ditingkatkan ke level %d!" % armor_level)
 	_save_game()
 
