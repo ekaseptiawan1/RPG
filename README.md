@@ -20,10 +20,14 @@ A self-contained 2D top-down fantasy action RPG prototype, written in GDScript a
 - Quest to defeat five forest Slimes, then unlock the dungeon; boss reward and persistent save data.
 - On-device save file at `user://eldoria_save.json`, including equipment, inventory, magic progression, currency, and each dungeon boss completion flag.
 - Android touch joystick, attack, talk/interact, inventory, Fireball, Heal, and skill-tree controls.
+- Procedurally generated looping fantasy background music and sound effects for sword hits, Fireball, Heal, and level-ups; audio is synthesized locally at runtime, so no external audio downloads are required.
+- Combat feedback includes enemy hit flashes, expanding impact rings, and the existing sword-swing and spell effects.
+- Android performance defaults: GL Compatibility renderer, 60 FPS cap, 60 physics ticks per second, pixel snapping, nearest-style pixel-art presentation, and landscape aspect preservation.
+- Procedural audio is intentionally lightweight and uses short mono 22.05 kHz WAV streams; three SFX players allow brief effects to overlap.
 
 ## Android-first development status
 
-The game is designed for Android phones in landscape orientation and uses the GL Compatibility renderer. Character and environment art are currently procedural; the animation pass does not yet use imported sprite sheets or Godot SpriteFrames resources. The source has not yet been run through the Godot editor in this environment; open it in Godot 4.x and check the debugger before exporting.
+The game is designed for Android phones in landscape orientation and uses the GL Compatibility renderer. Character and environment art are currently procedural; the animation pass does not yet use imported sprite sheets or Godot SpriteFrames resources. The source has not yet been run through the Godot editor or profiled on a physical Android device in this environment; open it in Godot 4.x, check the debugger, and profile a release build on the target phone before exporting. The soundtrack and sound effects are synthesized at runtime rather than imported audio assets.
 
 ## Open the project
 
@@ -41,6 +45,7 @@ The game is designed for Android phones in landscape orientation and uses the GL
 | Talk / interact | Gold button (near Elder or merchant) |
 | Open inventory | Blue bag button |
 | Cast Fireball / Heal | Blue / green magic buttons |
+| Background music / effects | Automatic; device media volume controls playback |
 | Open skill tree | Tap **SKILL** near the top of the screen |
 | Use potion | Inventory panel |
 | Merchant transactions | Stand near the PEDAGANG NPC, tap the gold interact button, then tap a shop row |
