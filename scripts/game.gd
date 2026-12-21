@@ -18,6 +18,16 @@ var weapon_level := 1
 var armor_level := 0
 var helm_level := 0
 var accessory_level := 0
+var max_mana := 100.0
+var mana := 100.0
+var mana_regen := 8.0
+var fireball_level := 1
+var heal_level := 1
+var skill_points := 0
+var fireball_cooldown := 0.0
+var heal_cooldown := 0.0
+var spell_flash := 0.0
+var spell_target_pos := Vector2.ZERO
 var equipment := {"weapon":"Pedang Karatan", "armor":"Baju Petualang", "helm":"Tanpa Helm", "accessory":"Tanpa Aksesori"}
 var inventory := {"Potion": 3, "Slime Gel": 0, "Forest Herb": 0, "Boss Core": 0}
 var enemies: Array[Dictionary] = []
@@ -36,6 +46,7 @@ var message := "Temui Tetua Desa. Tekan E untuk berbicara."
 var message_timer := 5.0
 var dialogue_open := false
 var inventory_open := false
+var skill_tree_open := false
 var game_finished := false
 var boss_defeated := false
 var quest_kills := 0
@@ -57,6 +68,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	anim_time += delta
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	fireball_cooldown = maxf(0.0, fireball_cooldown - delta)
+	heal_cooldown = maxf(0.0, heal_cooldown - delta)
+	spell_flash = maxf(0.0, spell_flash - delta)
+	mana = minf(max_mana, mana + mana_regen * delta)
 	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
 	attack_flash = maxf(0.0, attack_flash - delta)
 	attack_anim_timer = maxf(0.0, attack_anim_timer - delta)
@@ -65,7 +80,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	if not dialogue_open and not inventory_open:
+	if not dialogue_open and not inventory_open and not skill_tree_open:
 		var direction := Vector2.ZERO
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1.0
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1.0
@@ -180,7 +195,97 @@ func _check_level() -> void:
 		player_level += 1
 		max_hp += 15
 		player_hp = max_hp
-		_set_message("LEVEL UP! Sekarang level %d." % player_level)
+		max_mana += 10.0
+		mana = max_mana
+		skill_points += 1
+		_set_message("LEVEL UP! Level %d. +1 Poin Skill!" % player_level)
+
+func _cast_fireball() -> void:
+	if fireball_cooldown > 0.0:
+		_set_message("Fireball belum siap.")
+		return
+	var cost := 25.0
+	if mana < cost:
+		_set_message("Mana tidak cukup untuk Fireball.")
+		return
+	var best_index := -1
+	var best_dist := 520.0
+	for i in range(enemies.size()):
+		var e: Dictionary = enemies[i]
+		if e["alive"]:
+			var d: float = player_pos.distance_to(e["pos"])
+			if d < best_dist:
+				best_dist = d
+				best_index = i
+	if best_index < 0:
+		_set_message("Tidak ada target dalam jangkauan sihir.")
+		return
+	mana -= cost
+	fireball_cooldown = 2.5
+	var target: Dictionary = enemies[best_index]
+	var damage := 8 + fireball_level * 5
+	target["hp"] = int(target["hp"]) - damage
+	spell_target_pos = target["pos"]
+	spell_flash = 0.45
+	if int(target["hp"]) <= 0:
+		target["alive"] = false
+		if target["kind"] == "boss":
+			boss_defeated = true
+			inventory["Boss Core"] = int(inventory.get("Boss Core",0)) + 1
+			gold += 100
+			player_xp += 150
+			_set_message("FIREBALL! Boss tumbang. +100 Gold, +150 XP!")
+		else:
+			gold += 7 if target["kind"] == "shade" else 5
+			player_xp += 25 if target["kind"] == "shade" else 20
+			inventory["Slime Gel"] = int(inventory.get("Slime Gel",0)) + (1 if target["kind"] == "slime" else 0)
+			inventory["Forest Herb"] = int(inventory.get("Forest Herb",0)) + (1 if rng.randf() < 0.25 else 0)
+			quest_kills += 1 if target["kind"] == "slime" else 0
+			_set_message("FIREBALL! Musuh dikalahkan. Loot dan XP didapat.")
+		_check_level()
+		if quest_kills >= 5: quest_complete = true
+	else:
+		_set_message("FIREBALL! -%d HP" % damage)
+	enemies[best_index] = target
+	_save_game()
+
+func _cast_heal() -> void:
+	if heal_cooldown > 0.0:
+		_set_message("Heal belum siap.")
+		return
+	if player_hp >= max_hp:
+		_set_message("HP masih penuh.")
+		return
+	var cost := 30.0
+	if mana < cost:
+		_set_message("Mana tidak cukup untuk Heal.")
+		return
+	mana -= cost
+	heal_cooldown = 5.0
+	var restored := 35 + heal_level * 10
+	player_hp = mini(max_hp, player_hp + restored)
+	spell_flash = 0.35
+	spell_target_pos = player_pos
+	_set_message("HEAL! +%d HP." % restored)
+	_save_game()
+
+func _upgrade_skill(skill: String) -> void:
+	if skill_points <= 0:
+		_set_message("Poin skill tidak cukup. Naikkan level karakter.")
+		return
+	if skill == "fireball":
+		if fireball_level >= 5:
+			_set_message("Fireball sudah mencapai level maksimum.")
+			return
+		fireball_level += 1
+	else:
+		if heal_level >= 5:
+			_set_message("Heal sudah mencapai level maksimum.")
+			return
+		heal_level += 1
+	skill_points -= 1
+	_set_message("Skill ditingkatkan! Sisa poin: %d" % skill_points)
+	_save_game()
 
 func _interact() -> void:
 	if zone == "village" and player_pos.distance_to(npc_pos) < 130.0:
@@ -304,6 +409,12 @@ func _input(event: InputEvent) -> void:
 				_buy_helm()
 			KEY_4:
 				_buy_accessory()
+			KEY_K:
+				skill_tree_open = not skill_tree_open
+			KEY_Q:
+				_cast_fireball()
+			KEY_F:
+				_cast_heal()
 			KEY_F5:
 				_save_game()
 			KEY_R:
@@ -313,6 +424,10 @@ func _input(event: InputEvent) -> void:
 			var p: Vector2 = event.position
 			if dialogue_open:
 				_close_dialogue()
+			elif skill_tree_open:
+				if p.x > get_viewport_rect().size.x*0.5+250 and p.y < 100.0: skill_tree_open = false
+				elif p.y >= 125.0 and p.y < 205.0: _upgrade_skill("fireball")
+				elif p.y >= 205.0 and p.y < 285.0: _upgrade_skill("heal")
 			elif inventory_open:
 				if p.x > get_viewport_rect().size.x*0.5+250 and p.y < 100.0: inventory_open = false
 				elif p.y >= 116.0 and p.y < 164.0: _buy_weapon()
@@ -324,6 +439,12 @@ func _input(event: InputEvent) -> void:
 				_restart()
 			elif p.x > 700 and p.y > 380 and p.y < 520:
 				inventory_open = true
+			elif p.x > get_viewport_rect().size.x-455 and p.x < get_viewport_rect().size.x-335 and p.y > get_viewport_rect().size.y-145:
+				_cast_fireball()
+			elif p.x > get_viewport_rect().size.x-335 and p.x < get_viewport_rect().size.x-245 and p.y > get_viewport_rect().size.y-145:
+				_cast_heal()
+			elif p.x > 330 and p.x < 470 and p.y < 85:
+				skill_tree_open = true
 			elif p.x > 745 and p.y > 330:
 				attack_touch = true
 			elif p.x > 745 and p.y < 190:
@@ -350,6 +471,7 @@ func _save_game() -> void:
 		"player_pos":[player_pos.x,player_pos.y], "player_hp":player_hp, "max_hp":max_hp,
 		"player_level":player_level, "player_xp":player_xp, "gold":gold, "potions":potions,
 		"weapon_level":weapon_level, "armor_level":armor_level, "helm_level":helm_level, "accessory_level":accessory_level, "equipment":equipment, "inventory":inventory,
+		"max_mana":max_mana, "mana":mana, "fireball_level":fireball_level, "heal_level":heal_level, "skill_points":skill_points,
 		"zone":zone, "quest_kills":quest_kills, "quest_complete":quest_complete,
 		"reward_claimed":reward_claimed, "boss_defeated":boss_defeated
 	}
@@ -377,6 +499,11 @@ func _load_game() -> void:
 	armor_level = int(d.get("armor_level",0))
 	helm_level = int(d.get("helm_level",0))
 	accessory_level = int(d.get("accessory_level",0))
+	max_mana = float(d.get("max_mana",100.0 + max(0, player_level-1)*10.0))
+	mana = clampf(float(d.get("mana",max_mana)),0.0,max_mana)
+	fireball_level = int(d.get("fireball_level",1))
+	heal_level = int(d.get("heal_level",1))
+	skill_points = int(d.get("skill_points",max(0,player_level-1)))
 	equipment = d.get("equipment",equipment)
 	inventory = d.get("inventory",inventory)
 	zone = str(d.get("zone","village"))
@@ -399,6 +526,7 @@ func _draw() -> void:
 	_draw_touch_controls(screen)
 	if dialogue_open: _draw_dialogue(screen)
 	if inventory_open: _draw_inventory(screen)
+	if skill_tree_open: _draw_skill_tree(screen)
 	if game_finished: _draw_game_over(screen)
 
 func _draw_world(camera: Vector2, screen: Vector2) -> void:
@@ -515,11 +643,15 @@ func _draw_hud(screen: Vector2) -> void:
 	draw_rect(Rect2(26,70,190,9),Color(0.22,0.10,0.12))
 	draw_rect(Rect2(26,70,190.0*float(player_hp)/float(max_hp),9),Color(0.86,0.22,0.20))
 	draw_string(ThemeDB.fallback_font,Vector2(26,98),"XP %d/%d   GOLD %d" % [player_xp,player_level*100,gold],HORIZONTAL_ALIGNMENT_LEFT,280,12,Color(0.98,0.84,0.50))
+	draw_rect(Rect2(26,104,190,7),Color(0.08,0.12,0.22))
+	draw_rect(Rect2(26,104,190.0*mana/max_mana,7),Color(0.20,0.55,0.95))
+	draw_string(ThemeDB.fallback_font,Vector2(224,112),"MP %d/%d" % [int(mana),int(max_mana)],HORIZONTAL_ALIGNMENT_LEFT,90,10,Color(0.60,0.78,1.0))
 	draw_string(ThemeDB.fallback_font,Vector2(26,115),"AREA: "+zone.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,280,11,Color(0.72,0.82,0.90))
 	draw_rect(Rect2(screen.x-250,12,238,86),Color(0.025,0.035,0.055,0.92),true,10)
 	draw_string(ThemeDB.fallback_font,Vector2(screen.x-236,37),"MISI HUTAN: %d/5" % mini(quest_kills,5),HORIZONTAL_ALIGNMENT_LEFT,220,13,Color(0.96,0.80,0.43))
 	draw_string(ThemeDB.fallback_font,Vector2(screen.x-236,59),"Wpn %d Arm %d Helm %d Aks %d" % [weapon_level,armor_level,helm_level,accessory_level],HORIZONTAL_ALIGNMENT_LEFT,220,12,Color.WHITE)
 	draw_string(ThemeDB.fallback_font,Vector2(screen.x-236,81),"Potion: %d  (H)" % potions,HORIZONTAL_ALIGNMENT_LEFT,220,12,Color.WHITE)
+	draw_string(ThemeDB.fallback_font,Vector2(350,35),"SKILL [K]  Poin: %d" % skill_points,HORIZONTAL_ALIGNMENT_LEFT,150,12,Color(0.70,0.82,1.0))
 	if message_timer>0 and message!="":
 		draw_rect(Rect2(screen.x*0.5-250,112,500,34),Color(0.02,0.03,0.05,0.88),true,8)
 		draw_string(ThemeDB.fallback_font,Vector2(screen.x*0.5-235,134),message,HORIZONTAL_ALIGNMENT_LEFT,470,12,Color.WHITE)
@@ -534,6 +666,16 @@ func _draw_touch_controls(screen: Vector2) -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(screen.x-127,110),"BICARA",HORIZONTAL_ALIGNMENT_CENTER,64,10,Color.WHITE)
 	draw_circle(Vector2(screen.x-205,screen.y-80),28,Color(0.25,0.45,0.75,0.68))
 	draw_string(ThemeDB.fallback_font,Vector2(screen.x-231,screen.y-75),"TAS",HORIZONTAL_ALIGNMENT_CENTER,52,11,Color.WHITE)
+	# Dua tombol sihir di sisi kanan bawah, terpisah dari tombol serang dan tas.
+	draw_circle(Vector2(screen.x-390,screen.y-100),34,Color(0.25,0.38,0.82,0.78))
+	draw_string(ThemeDB.fallback_font,Vector2(screen.x-426,screen.y-95),"API",HORIZONTAL_ALIGNMENT_CENTER,72,12,Color.WHITE)
+	draw_circle(Vector2(screen.x-300,screen.y-100),34,Color(0.22,0.68,0.58,0.78))
+	draw_string(ThemeDB.fallback_font,Vector2(screen.x-336,screen.y-95),"HEAL",HORIZONTAL_ALIGNMENT_CENTER,72,12,Color.WHITE)
+	draw_string(ThemeDB.fallback_font,Vector2(screen.x-445,screen.y-145),"MP %d" % int(mana),HORIZONTAL_ALIGNMENT_CENTER,90,10,Color(0.75,0.85,1.0))
+	if spell_flash > 0.0:
+		var camera := player_pos - screen * 0.5
+		var effect_pos := spell_target_pos - camera
+		draw_circle(effect_pos,24.0 * (1.0-spell_flash),Color(0.35,0.65,1.0,spell_flash*1.8))
 
 func _draw_dialogue(screen: Vector2) -> void:
 	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.55))
@@ -566,6 +708,20 @@ func _draw_inventory(screen: Vector2) -> void:
 	draw_rect(Rect2(panel.position.x+24,item_y,260,42),Color(0.18,0.42,0.28),true,8)
 	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+24,item_y+27),"POTION x%d  (+55 HP)" % potions,HORIZONTAL_ALIGNMENT_CENTER,260,13,Color.WHITE)
 	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+310,item_y+27),"GOLD: %d  | Ketuk kanan atas untuk tutup" % gold,HORIZONTAL_ALIGNMENT_LEFT,260,12,Color(0.80,0.84,0.90))
+
+func _draw_skill_tree(screen: Vector2) -> void:
+	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.72))
+	var panel := Rect2(screen.x*0.5-280,32,560,screen.y-64)
+	draw_rect(panel,Color(0.055,0.07,0.12,0.99),true,14)
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+28,72),"POHON SKILL SIHIR",HORIZONTAL_ALIGNMENT_LEFT,500,22,Color(0.72,0.82,1.0))
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+28,101),"Poin tersedia: %d  | Maksimum skill: Lv 5" % skill_points,HORIZONTAL_ALIGNMENT_LEFT,500,14,Color.WHITE)
+	draw_rect(Rect2(panel.position.x+24,125,512,72),Color(0.14,0.19,0.30),true,8)
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+40,153),"FIREBALL  Lv %d/5" % fireball_level,HORIZONTAL_ALIGNMENT_LEFT,290,15,Color(0.85,0.72,1.0))
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+40,178),"Damage %d | Biaya 25 MP | Cooldown 2.5 dtk" % (8+fireball_level*5),HORIZONTAL_ALIGNMENT_LEFT,480,12,Color.WHITE)
+	draw_rect(Rect2(panel.position.x+24,205,512,72),Color(0.13,0.25,0.24),true,8)
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+40,233),"HEAL  Lv %d/5" % heal_level,HORIZONTAL_ALIGNMENT_LEFT,290,15,Color(0.55,0.95,0.78))
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+40,258),"Pulih %d HP | Biaya 30 MP | Cooldown 5 dtk" % (35+heal_level*10),HORIZONTAL_ALIGNMENT_LEFT,480,12,Color.WHITE)
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+40,302),"Ketuk baris skill untuk upgrade (1 poin). Ketuk kanan atas untuk tutup.",HORIZONTAL_ALIGNMENT_LEFT,490,11,Color(0.82,0.86,0.93))
 
 func _draw_game_over(screen: Vector2) -> void:
 	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.72))
