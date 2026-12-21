@@ -51,6 +51,8 @@ var skill_tree_open := false
 var merchant_open := false
 var game_finished := false
 var boss_defeated := false
+var crystal_boss_defeated := false
+var inferno_boss_defeated := false
 var quest_kills := 0
 var quest_complete := false
 var reward_claimed := false
@@ -120,6 +122,60 @@ func _spawn_zone_enemies() -> void:
 			enemies.append({"pos":p, "hp":5, "max_hp":5, "alive":true, "kind":"shade", "hit_timer":0.0})
 		if not boss_defeated:
 			enemies.append({"pos":Vector2(1250,520), "hp":40, "max_hp":40, "alive":true, "kind":"boss", "hit_timer":0.0})
+	elif zone == "crystal_dungeon":
+		var spots := [Vector2(350,360), Vector2(650,760), Vector2(980,350), Vector2(1180,820), Vector2(1420,500)]
+		for p in spots:
+			enemies.append({"pos":p, "hp":24, "max_hp":24, "alive":true, "kind":"crystal_wisp", "hit_timer":0.0})
+		if not crystal_boss_defeated:
+			enemies.append({"pos":Vector2(1280,520), "hp":125, "max_hp":125, "alive":true, "kind":"crystal_boss", "hit_timer":0.0})
+	elif zone == "lava_dungeon":
+		var spots := [Vector2(350,350), Vector2(620,760), Vector2(950,330), Vector2(1180,790), Vector2(1420,500)]
+		for p in spots:
+			enemies.append({"pos":p, "hp":38, "max_hp":38, "alive":true, "kind":"ember_hound", "hit_timer":0.0})
+		if not inferno_boss_defeated:
+			enemies.append({"pos":Vector2(1280,520), "hp":210, "max_hp":210, "alive":true, "kind":"inferno_boss", "hit_timer":0.0})
+
+func _defeat_enemy_reward(target: Dictionary) -> void:
+	var kind := str(target.get("kind",""))
+	if kind == "boss":
+		boss_defeated = true
+		inventory["Boss Core"] = int(inventory.get("Boss Core",0)) + 1
+		gold += 100
+		player_xp += 150
+		_set_message("BOSS BAYANGAN TUMBANG! +100 Gold, Boss Core, +150 XP!")
+	elif kind == "crystal_boss":
+		crystal_boss_defeated = true
+		inventory["Crystal Heart"] = int(inventory.get("Crystal Heart",0)) + 1
+		gold += 220
+		player_xp += 300
+		max_mana += 25.0
+		mana = max_mana
+		_set_message("PENJAGA KRISTAL TUMBANG! +220 Gold, Crystal Heart, +25 Max MP!")
+	elif kind == "inferno_boss":
+		inferno_boss_defeated = true
+		inventory["Inferno Sigil"] = int(inventory.get("Inferno Sigil",0)) + 1
+		gold += 400
+		player_xp += 500
+		max_hp += 30
+		player_hp = max_hp
+		_set_message("RAJA INFERNO TUMBANG! +400 Gold, Inferno Sigil, +30 Max HP!")
+	else:
+		gold += 7 if kind == "shade" else (12 if kind == "crystal_wisp" else (16 if kind == "ember_hound" else 5))
+		player_xp += 25 if kind == "shade" else (40 if kind == "crystal_wisp" else (55 if kind == "ember_hound" else 20))
+		if kind == "slime":
+			inventory["Slime Gel"] = int(inventory.get("Slime Gel",0)) + 1
+		if kind == "crystal_wisp" and rng.randf() < 0.55:
+			inventory["Crystal Shard"] = int(inventory.get("Crystal Shard",0)) + 1
+		if kind == "ember_hound" and rng.randf() < 0.55:
+			inventory["Ember Scale"] = int(inventory.get("Ember Scale",0)) + 1
+		if kind == "shade" and rng.randf() < 0.25:
+			inventory["Forest Herb"] = int(inventory.get("Forest Herb",0)) + 1
+		quest_kills += 1 if kind == "slime" else 0
+		_set_message("Musuh dikalahkan! Loot dan XP didapat.")
+	_check_level()
+	if quest_kills >= 5:
+		quest_complete = true
+	_save_game()
 
 func _update_enemies(delta: float) -> void:
 	for i in range(enemies.size()):
@@ -129,12 +185,17 @@ func _update_enemies(delta: float) -> void:
 		e["hit_timer"] = maxf(0.0, float(e["hit_timer"]) - delta)
 		var pos: Vector2 = e["pos"]
 		var dist := pos.distance_to(player_pos)
+		var kind := str(e["kind"])
+		var is_boss := kind.ends_with("_boss") or kind == "boss"
 		var speed := ENEMY_SPEED
-		if e["kind"] == "boss": speed = 48.0
+		if is_boss: speed = 42.0
+		elif kind == "ember_hound": speed = 105.0
+		elif kind == "crystal_wisp": speed = 82.0
 		if dist < 390.0 and dist > 34.0:
 			pos += (player_pos - pos).normalized() * speed * delta
 		elif dist <= 38.0 and e["hit_timer"] <= 0.0 and hurt_cooldown <= 0.0:
-			var damage := 9 if e["kind"] != "boss" else 20
+			var damage := 9 if not is_boss else (20 if kind == "boss" else (25 if kind == "crystal_boss" else 32))
+			if kind == "ember_hound": damage = 15
 			var reduced_damage := maxi(1, damage - armor_level * 3 - accessory_level * 2)
 			player_hp -= reduced_damage
 			hurt_cooldown = 0.75
@@ -170,23 +231,7 @@ func _attack() -> void:
 	target["hp"] = int(target["hp"]) - damage
 	if int(target["hp"]) <= 0:
 		target["alive"] = false
-		if target["kind"] == "boss":
-			boss_defeated = true
-			inventory["Boss Core"] = int(inventory.get("Boss Core",0)) + 1
-			gold += 100
-			player_xp += 150
-			_set_message("BOSS TUMBANG! +100 Gold, Boss Core, +150 XP!")
-		else:
-			gold += 7 if target["kind"] == "shade" else 5
-			player_xp += 25 if target["kind"] == "shade" else 20
-			inventory["Slime Gel"] = int(inventory.get("Slime Gel",0)) + (1 if target["kind"] == "slime" else 0)
-			inventory["Forest Herb"] = int(inventory.get("Forest Herb",0)) + (1 if rng.randf() < 0.25 else 0)
-			quest_kills += 1 if target["kind"] == "slime" else 0
-			_set_message("Musuh dikalahkan! Loot dan XP didapat.")
-		_check_level()
-		if quest_kills >= 5:
-			quest_complete = true
-		_save_game()
+		_defeat_enemy_reward(target)
 	else:
 		_set_message("Serangan mengenai musuh! -%d HP" % damage)
 	enemies[best_index] = target
@@ -231,21 +276,7 @@ func _cast_fireball() -> void:
 	spell_flash = 0.45
 	if int(target["hp"]) <= 0:
 		target["alive"] = false
-		if target["kind"] == "boss":
-			boss_defeated = true
-			inventory["Boss Core"] = int(inventory.get("Boss Core",0)) + 1
-			gold += 100
-			player_xp += 150
-			_set_message("FIREBALL! Boss tumbang. +100 Gold, +150 XP!")
-		else:
-			gold += 7 if target["kind"] == "shade" else 5
-			player_xp += 25 if target["kind"] == "shade" else 20
-			inventory["Slime Gel"] = int(inventory.get("Slime Gel",0)) + (1 if target["kind"] == "slime" else 0)
-			inventory["Forest Herb"] = int(inventory.get("Forest Herb",0)) + (1 if rng.randf() < 0.25 else 0)
-			quest_kills += 1 if target["kind"] == "slime" else 0
-			_set_message("FIREBALL! Musuh dikalahkan. Loot dan XP didapat.")
-		_check_level()
-		if quest_kills >= 5: quest_complete = true
+		_defeat_enemy_reward(target)
 	else:
 		_set_message("FIREBALL! -%d HP" % damage)
 	enemies[best_index] = target
@@ -318,8 +349,22 @@ func _check_zone_gate() -> void:
 			_change_zone("dungeon", Vector2(100,520))
 		else:
 			_set_message("Gerbang dungeon terkunci. Selesaikan misi Tetua dahulu.")
-	elif zone == "dungeon" and player_pos.y > 1040.0:
+	elif zone == "dungeon" and player_pos.x > 1490.0 and player_pos.y > 430.0 and player_pos.y < 680.0:
+		if boss_defeated:
+			_change_zone("crystal_dungeon", Vector2(100,520))
+		else:
+			_set_message("Segel kristal belum terbuka. Kalahkan Penjaga Bayangan!")
+	elif zone == "crystal_dungeon" and player_pos.x > 1490.0 and player_pos.y > 430.0 and player_pos.y < 680.0:
+		if crystal_boss_defeated:
+			_change_zone("lava_dungeon", Vector2(100,520))
+		else:
+			_set_message("Gerbang bara terkunci. Kalahkan Penjaga Kristal!")
+	elif zone in ["dungeon","crystal_dungeon","lava_dungeon"] and player_pos.y > 1040.0:
 		_change_zone("village", Vector2(850,100))
+	elif zone == "lava_dungeon" and player_pos.x < 55.0:
+		_change_zone("crystal_dungeon", Vector2(1450,550))
+	elif zone == "crystal_dungeon" and player_pos.x < 55.0:
+		_change_zone("dungeon", Vector2(1450,550))
 
 func _change_zone(next_zone: String, spawn: Vector2) -> void:
 	zone = next_zone
@@ -512,7 +557,8 @@ func _save_game() -> void:
 		"weapon_level":weapon_level, "armor_level":armor_level, "helm_level":helm_level, "accessory_level":accessory_level, "equipment":equipment, "inventory":inventory,
 		"max_mana":max_mana, "mana":mana, "fireball_level":fireball_level, "heal_level":heal_level, "skill_points":skill_points,
 		"zone":zone, "quest_kills":quest_kills, "quest_complete":quest_complete,
-		"reward_claimed":reward_claimed, "boss_defeated":boss_defeated
+		"reward_claimed":reward_claimed, "boss_defeated":boss_defeated,
+		"crystal_boss_defeated":crystal_boss_defeated, "inferno_boss_defeated":inferno_boss_defeated
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -550,6 +596,8 @@ func _load_game() -> void:
 	quest_complete = bool(d.get("quest_complete",false))
 	reward_claimed = bool(d.get("reward_claimed",false))
 	boss_defeated = bool(d.get("boss_defeated",false))
+	crystal_boss_defeated = bool(d.get("crystal_boss_defeated",false))
+	inferno_boss_defeated = bool(d.get("inferno_boss_defeated",false))
 	_spawn_zone_enemies()
 
 func _draw() -> void:
@@ -574,6 +622,8 @@ func _draw_world(camera: Vector2, screen: Vector2) -> void:
 	var base := Color(0.20,0.34,0.22)
 	if zone == "village": base = Color(0.30,0.36,0.24)
 	elif zone == "dungeon": base = Color(0.16,0.15,0.21)
+	elif zone == "crystal_dungeon": base = Color(0.10,0.20,0.29)
+	elif zone == "lava_dungeon": base = Color(0.30,0.12,0.08)
 	draw_rect(Rect2(Vector2.ZERO,screen),base)
 	var tile := 48
 	var sx := int(maxf(0.0,camera.x)/tile)*tile
@@ -601,6 +651,16 @@ func _draw_world(camera: Vector2, screen: Vector2) -> void:
 		for c in [Vector2(400,400),Vector2(800,300),Vector2(1100,800),Vector2(1350,350)]:
 			draw_circle(c-camera,22,Color(0.30,0.65,0.95,0.25))
 		draw_string(ThemeDB.fallback_font,Vector2(550,100)-camera,"KUIL BAYANGAN",HORIZONTAL_ALIGNMENT_CENTER,400,24,Color(0.75,0.65,0.95))
+	elif zone == "crystal_dungeon":
+		for c in [Vector2(280,300),Vector2(520,760),Vector2(780,350),Vector2(1050,780),Vector2(1390,300)]:
+			draw_colored_polygon(PackedVector2Array([c+Vector2(0,-52),c+Vector2(30,0),c+Vector2(0,52),c+Vector2(-30,0)]-camera),Color(0.22,0.75,0.95,0.72))
+		draw_string(ThemeDB.fallback_font,Vector2(550,100)-camera,"GUA KRISTAL",HORIZONTAL_ALIGNMENT_CENTER,400,24,Color(0.55,0.88,1.0))
+		_draw_gate(Vector2(1510,550)-camera,"GUA BARA")
+	elif zone == "lava_dungeon":
+		for c in [Vector2(300,320),Vector2(620,720),Vector2(900,350),Vector2(1180,760),Vector2(1400,330)]:
+			draw_rect(Rect2(c-Vector2(42,15)-camera,Vector2(84,30)),Color(0.95,0.25,0.04,0.7),true,8)
+			draw_circle(c-camera,12,Color(1.0,0.68,0.12,0.85))
+		draw_string(ThemeDB.fallback_font,Vector2(550,100)-camera,"KAWAH INFERNO",HORIZONTAL_ALIGNMENT_CENTER,400,24,Color(1.0,0.55,0.25))
 	draw_rect(Rect2(-camera,WORLD_SIZE),Color(0,0,0,0),false,5.0)
 
 func _draw_tree(p: Vector2) -> void:
@@ -669,18 +729,26 @@ func _draw_merchant_character(p: Vector2) -> void:
 
 func _draw_enemy(e: Dictionary, camera: Vector2) -> void:
 	var p: Vector2 = e["pos"]-camera
-	if e["kind"] == "boss":
-		draw_rect(Rect2(p+Vector2(-23,-26),Vector2(46,48)),Color(0.34,0.15,0.43))
-		draw_rect(Rect2(p+Vector2(-17,-35),Vector2(34,15)),Color(0.54,0.25,0.62))
-		draw_rect(Rect2(p+Vector2(-16,-15),Vector2(8,6)),Color(1.0,0.25,0.35))
-		draw_rect(Rect2(p+Vector2(8,-15),Vector2(8,6)),Color(1.0,0.25,0.35))
+	var kind := str(e["kind"])
+	var is_boss := kind.ends_with("_boss") or kind == "boss"
+	if is_boss:
+		var boss_color := Color(0.34,0.15,0.43)
+		if kind == "crystal_boss": boss_color = Color(0.10,0.65,0.82)
+		elif kind == "inferno_boss": boss_color = Color(0.85,0.22,0.06)
+		draw_rect(Rect2(p+Vector2(-28,-30),Vector2(56,56)),boss_color)
+		draw_rect(Rect2(p+Vector2(-21,-42),Vector2(42,18)),boss_color.lightened(0.25))
+		draw_rect(Rect2(p+Vector2(-17,-16),Vector2(9,7)),Color(1.0,0.25,0.35))
+		draw_rect(Rect2(p+Vector2(8,-16),Vector2(9,7)),Color(1.0,0.25,0.35))
 	else:
-		var tint := Color(0.35,0.78,0.35) if e["kind"]=="slime" else Color(0.45,0.43,0.65)
-		draw_rect(Rect2(p+Vector2(-13,-10),Vector2(26,22)),tint)
-		draw_rect(Rect2(p+Vector2(-8,-16),Vector2(16,8)),tint.lightened(0.18))
-		draw_rect(Rect2(p+Vector2(-6,-5),Vector2(3,3)),Color.BLACK)
-		draw_rect(Rect2(p+Vector2(4,-5),Vector2(3,3)),Color.BLACK)
-	var w := 48.0 if e["kind"]=="boss" else 28.0
+		var tint := Color(0.35,0.78,0.35)
+		if kind == "shade": tint = Color(0.45,0.43,0.65)
+		elif kind == "crystal_wisp": tint = Color(0.20,0.78,0.95)
+		elif kind == "ember_hound": tint = Color(0.95,0.30,0.08)
+		draw_rect(Rect2(p+Vector2(-15,-12),Vector2(30,25)),tint)
+		draw_rect(Rect2(p+Vector2(-9,-19),Vector2(18,9)),tint.lightened(0.18))
+		draw_rect(Rect2(p+Vector2(-6,-6),Vector2(3,3)),Color.BLACK)
+		draw_rect(Rect2(p+Vector2(4,-6),Vector2(3,3)),Color.BLACK)
+	var w := 58.0 if is_boss else 32.0
 	draw_rect(Rect2(p+Vector2(-w/2,-43),Vector2(w,5)),Color(0.12,0.06,0.08))
 	draw_rect(Rect2(p+Vector2(-w/2,-43),Vector2(w*float(e["hp"])/float(e["max_hp"]),5)),Color(0.9,0.22,0.20))
 
