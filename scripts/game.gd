@@ -36,6 +36,8 @@ var merchant_pos := Vector2(850, 500)
 var zone := "village"
 var move_touch := Vector2.ZERO
 var attack_touch := false
+var move_touch_index := -1
+var attack_touch_index := -1
 var attack_cooldown := 0.0
 var hurt_cooldown := 0.0
 var attack_flash := 0.0
@@ -640,16 +642,22 @@ func _input(event: InputEvent) -> void:
 				skill_tree_open = true
 			elif p.distance_to(Vector2(get_viewport_rect().size.x-105.0,get_viewport_rect().size.y-105.0)) < 54.0:
 				attack_touch = true
+				attack_touch_index = event.index
 			elif p.distance_to(Vector2(get_viewport_rect().size.x-95.0,105.0)) < 36.0:
 				_interact()
 			elif p.x < 270 and p.y > 280:
 				move_touch = (p - Vector2(130,420)).normalized()
+				move_touch_index = event.index
 		else:
-			attack_touch = false
-			move_touch = Vector2.ZERO
+			if event.index == attack_touch_index:
+				attack_touch = false
+				attack_touch_index = -1
+			if event.index == move_touch_index:
+				move_touch = Vector2.ZERO
+				move_touch_index = -1
 	if event is InputEventScreenDrag:
 		var p: Vector2 = event.position
-		if p.x < 290 and p.y > 260:
+		if event.index == move_touch_index and p.x < 290 and p.y > 260:
 			move_touch = (p - Vector2(130,420)).normalized()
 
 func _restart() -> void:
