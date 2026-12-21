@@ -26,6 +26,10 @@ var dialogue_open := false
 var game_finished := false
 var rng := RandomNumberGenerator.new()
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+		_save_game()
+
 func _ready() -> void:
 	rng.randomize()
 	_spawn_enemies()
@@ -42,7 +46,11 @@ func _process(delta: float) -> void:
 	message_timer = maxf(0.0, message_timer - delta)
 
 	if not dialogue_open:
-		var direction := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		var direction := Vector2.ZERO
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1.0
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): direction.y -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): direction.y += 1.0
 		if move_touch.length() > 0.12:
 			direction = move_touch
 		if direction.length() > 1.0:
@@ -51,11 +59,9 @@ func _process(delta: float) -> void:
 		player_pos.x = clampf(player_pos.x, 36.0, WORLD_SIZE.x - 36.0)
 		player_pos.y = clampf(player_pos.y, 36.0, WORLD_SIZE.y - 36.0)
 
-		if Input.is_action_just_pressed("attack") or attack_touch:
+		if Input.is_key_pressed(KEY_SPACE) or attack_touch:
 			_attack()
 
-		if Input.is_action_just_pressed("interact"):
-			_interact()
 
 	_update_enemies(delta)
 	queue_redraw()
@@ -106,6 +112,7 @@ func _attack() -> void:
 				enemy["alive"] = false
 				gold += 5
 				player_xp += 20
+				_save_game()
 				quest_kills += 1
 				_set_message("Slime dikalahkan! +5 gold, +20 XP.")
 				_check_level()
@@ -157,6 +164,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R and game_finished:
 			_restart()
+		if event.keycode == KEY_E and not dialogue_open and not game_finished:
+			_interact()
+		if event.keycode == KEY_F5:
+			_save_game()
 		if event.keycode == KEY_ESCAPE and dialogue_open:
 			_close_dialogue()
 	if event is InputEventScreenTouch:
@@ -301,7 +312,7 @@ func _draw_hud(screen: Vector2) -> void:
 	if message_timer > 0.0 and message != "":
 		draw_rect(Rect2(screen.x * 0.5 - 260, 112, 520, 36), Color(0.02,0.04,0.05,0.82), true, 8)
 		draw_string(ThemeDB.fallback_font, Vector2(screen.x * 0.5 - 244, 136), message, HORIZONTAL_ALIGNMENT_LEFT, 488, 13, Color.WHITE)
-	draw_string(ThemeDB.fallback_font, Vector2(18, screen.y - 16), "WASD/ARROW: GERAK   SPACE: SERANG   E: BICARA   F5: SIMPAN", HORIZONTAL_ALIGNMENT_LEFT, 700, 11, Color(1,1,1,0.7))
+	draw_string(ThemeDB.fallback_font, Vector2(18, screen.y - 16), "WASD/ARROW: GERAK   SPACE: SERANG   E: BICARA   AUTO-SAVE", HORIZONTAL_ALIGNMENT_LEFT, 700, 11, Color(1,1,1,0.7))
 
 func _draw_touch_controls(screen: Vector2) -> void:
 	draw_circle(Vector2(130, 420), 58, Color(0.03,0.05,0.06,0.35))
