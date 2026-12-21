@@ -296,11 +296,12 @@ func _update_enemies(delta: float) -> void:
 			if player_hp <= 0:
 				player_hp = 0
 				game_finished = true
+				_save_game()
 		e["pos"] = pos
 		enemies[i] = e
 
 func _attack() -> void:
-	if attack_cooldown > 0.0 or dialogue_open or inventory_open:
+	if attack_cooldown > 0.0 or dialogue_open or inventory_open or skill_tree_open or merchant_open:
 		return
 	attack_cooldown = 0.38
 	attack_flash = 0.16
@@ -346,6 +347,8 @@ func _check_level() -> void:
 		_set_message("LEVEL UP! Level %d. +1 Poin Skill!" % player_level)
 
 func _cast_fireball() -> void:
+	if dialogue_open or inventory_open or skill_tree_open or merchant_open:
+		return
 	if fireball_cooldown > 0.0:
 		_set_message("Fireball belum siap.")
 		return
@@ -386,6 +389,8 @@ func _cast_fireball() -> void:
 	_save_game()
 
 func _cast_heal() -> void:
+	if dialogue_open or inventory_open or skill_tree_open or merchant_open:
+		return
 	if heal_cooldown > 0.0:
 		_set_message("Heal belum siap.")
 		return
@@ -625,17 +630,17 @@ func _input(event: InputEvent) -> void:
 				elif p.y > get_viewport_rect().size.y-105.0: _use_potion()
 			elif game_finished:
 				_restart()
-			elif p.x > 700 and p.y > 380 and p.y < 520:
+			elif p.distance_to(Vector2(get_viewport_rect().size.x-205.0,get_viewport_rect().size.y-80.0)) < 38.0:
 				inventory_open = true
-			elif p.x > get_viewport_rect().size.x-455 and p.x < get_viewport_rect().size.x-335 and p.y > get_viewport_rect().size.y-145:
+			elif p.distance_to(Vector2(get_viewport_rect().size.x-390.0,get_viewport_rect().size.y-100.0)) < 42.0:
 				_cast_fireball()
-			elif p.x > get_viewport_rect().size.x-335 and p.x < get_viewport_rect().size.x-245 and p.y > get_viewport_rect().size.y-145:
+			elif p.distance_to(Vector2(get_viewport_rect().size.x-300.0,get_viewport_rect().size.y-100.0)) < 42.0:
 				_cast_heal()
-			elif p.x > 330 and p.x < 470 and p.y < 85:
+			elif Rect2(330.0,0.0,150.0,85.0).has_point(p):
 				skill_tree_open = true
-			elif p.x > 745 and p.y > 330:
+			elif p.distance_to(Vector2(get_viewport_rect().size.x-105.0,get_viewport_rect().size.y-105.0)) < 54.0:
 				attack_touch = true
-			elif p.x > 745 and p.y < 190:
+			elif p.distance_to(Vector2(get_viewport_rect().size.x-95.0,105.0)) < 36.0:
 				_interact()
 			elif p.x < 270 and p.y > 280:
 				move_touch = (p - Vector2(130,420)).normalized()
@@ -656,6 +661,7 @@ func _restart() -> void:
 
 func _save_game() -> void:
 	var data := {
+		"save_version":2, "game_finished":game_finished,
 		"player_pos":[player_pos.x,player_pos.y], "player_hp":player_hp, "max_hp":max_hp,
 		"player_level":player_level, "player_xp":player_xp, "gold":gold, "potions":potions,
 		"weapon_level":weapon_level, "armor_level":armor_level, "helm_level":helm_level, "accessory_level":accessory_level, "equipment":equipment, "inventory":inventory,
@@ -696,6 +702,12 @@ func _load_game() -> void:
 	equipment = d.get("equipment",equipment)
 	inventory = d.get("inventory",inventory)
 	zone = str(d.get("zone","village"))
+	if zone not in ["village","forest","dungeon","crystal_dungeon","lava_dungeon"]:
+		zone = "village"
+	player_hp = clampi(player_hp,0,max_hp)
+	player_pos.x = clampf(player_pos.x,30.0,WORLD_SIZE.x-30.0)
+	player_pos.y = clampf(player_pos.y,30.0,WORLD_SIZE.y-30.0)
+	game_finished = bool(d.get("game_finished",false))
 	quest_kills = int(d.get("quest_kills",0))
 	quest_complete = bool(d.get("quest_complete",false))
 	reward_claimed = bool(d.get("reward_claimed",false))
