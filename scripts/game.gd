@@ -653,7 +653,7 @@ func _draw_world(camera: Vector2, screen: Vector2) -> void:
 		draw_string(ThemeDB.fallback_font,Vector2(550,100)-camera,"KUIL BAYANGAN",HORIZONTAL_ALIGNMENT_CENTER,400,24,Color(0.75,0.65,0.95))
 	elif zone == "crystal_dungeon":
 		for c in [Vector2(280,300),Vector2(520,760),Vector2(780,350),Vector2(1050,780),Vector2(1390,300)]:
-			draw_colored_polygon(PackedVector2Array([c+Vector2(0,-52),c+Vector2(30,0),c+Vector2(0,52),c+Vector2(-30,0)]-camera),Color(0.22,0.75,0.95,0.72))
+			draw_colored_polygon(PackedVector2Array([c+Vector2(0,-52)-camera,c+Vector2(30,0)-camera,c+Vector2(0,52)-camera,c+Vector2(-30,0)-camera]),Color(0.22,0.75,0.95,0.72))
 		draw_string(ThemeDB.fallback_font,Vector2(550,100)-camera,"GUA KRISTAL",HORIZONTAL_ALIGNMENT_CENTER,400,24,Color(0.55,0.88,1.0))
 		_draw_gate(Vector2(1510,550)-camera,"GUA BARA")
 	elif zone == "lava_dungeon":
