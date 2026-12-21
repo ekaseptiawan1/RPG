@@ -4,9 +4,13 @@ A self-contained 2D top-down fantasy action RPG prototype, written in GDScript a
 
 ## Current features
 
-- Three explorable areas: village, forest, and shadow dungeon.
+- Five explorable areas: village, forest, Shadow Shrine, Crystal Cave, and Inferno Caldera.
 - Procedural pixel-art hero, Elder NPC, and village merchant.
-- Real-time melee combat, enemy health bars, and a large dungeon boss.
+- Real-time melee combat, enemy health bars, and three unique dungeon bosses with distinct stats and rewards.
+- Crystal Cave: Crystal Wisps and the Crystal Guardian; boss reward is a Crystal Heart, 220 Gold, 300 XP, and +25 maximum Mana.
+- Inferno Caldera: Ember Hounds and the Inferno King; boss reward is an Inferno Sigil, 400 Gold, 500 XP, and +30 maximum HP.
+- Shadow Shrine boss reward remains the Boss Core, 100 Gold, and 150 XP. Defeating it unlocks Crystal Cave; defeating the Crystal Guardian unlocks Inferno Caldera.
+- Dungeon unlock flags persist in the on-device save file. Crystal Shards and Ember Scales can drop from their respective dungeon monsters.
 - Character progression: HP, level, XP, gold, mana, and skill points.
 - Active Fireball and Heal spells, regenerating mana, and an upgradeable magic skill tree.
 - Village merchant with a buy/sell interface designed for Android landscape touch.
@@ -14,7 +18,7 @@ A self-contained 2D top-down fantasy action RPG prototype, written in GDScript a
 - Sell monster materials one item per transaction: Slime Gel for 4 Gold, Forest Herb for 8 Gold, and Boss Core for 75 Gold.
 - Transaction checks prevent purchases without enough Gold and sales without stock; Gold and inventory counts update and save immediately.
 - Quest to defeat five forest Slimes, then unlock the dungeon; boss reward and persistent save data.
-- On-device save file at `user://eldoria_save.json`, including equipment, inventory, magic progression, and currency.
+- On-device save file at `user://eldoria_save.json`, including equipment, inventory, magic progression, currency, and each dungeon boss completion flag.
 - Android touch joystick, attack, talk/interact, inventory, Fireball, Heal, and skill-tree controls.
 
 ## Android-first development status
@@ -50,8 +54,10 @@ Keyboard input remains available for editor-side development: WASD/arrow keys to
 3. Enter the forest through the eastern gate.
 4. Defeat five Slimes and return to the Elder.
 5. Collect the quest reward; the northern dungeon gate unlocks.
-6. Enter the dungeon, defeat the Shadow Boss, and collect the Boss Core.
-7. Sell gathered materials to the merchant when back in the village.
+6. Enter the Shadow Shrine, defeat the Shadow Boss, and collect the Boss Core.
+7. Use the eastern passage to reach Crystal Cave; defeat the Crystal Guardian to earn the Crystal Heart and unlock the Inferno Caldera.
+8. Explore Inferno Caldera, defeat the Inferno King, and claim the Inferno Sigil.
+9. Return to the village through the southern exits and sell gathered materials to the merchant.
 
 ## Project structure
 
