@@ -1,20 +1,20 @@
 # Dawn of Eldoria — Godot 4 RPG
 
-A self-contained 2D top-down fantasy action RPG prototype, written in GDScript and designed to run on desktop and Android. The current art is drawn procedurally in a pixel-art style, so no external asset packs are required.
+A self-contained 2D top-down fantasy action RPG prototype, written in GDScript and focused on Android phones in landscape orientation. The current art is drawn procedurally in a pixel-art style, so no external asset packs are required.
 
 ## Current features
 
 - Three explorable areas: village, forest, and shadow dungeon.
-- Procedural pixel-art hero and NPC with a simple walking animation.
+- Procedural pixel-art hero with four-direction facing, a four-frame walk cycle, idle state, and a directional sword-swing effect; NPC visuals are also procedural.
 - Real-time combat, enemy health bars, and a large dungeon boss.
 - Character progression: HP, level, XP, gold.
 - Inventory with Potion, Slime Gel, Forest Herb, and Boss Core.
 - Potion healing, weapon upgrades, and armor upgrades.
 - Quest to defeat five forest Slimes, then unlock the dungeon.
 - Boss reward and persistent save data in `user://eldoria_save.json`.
-- Keyboard controls and touch controls for Android.
+- Android touch joystick, attack, talk, and inventory controls. Keyboard input remains available for editor-side development.
 
-## Open the project
+## Android-first development status\n\nThe current animation pass is procedural and does not yet use an imported sprite-sheet texture or Godot SpriteFrames resource. This keeps the prototype asset-free while establishing the directional animation states; dedicated sprite-sheet artwork is a follow-on task. The project uses the GL Compatibility renderer for broad Android support.\n\n## Open the project
 
 1. Install Godot 4.x.
 2. Download the ZIP from the `new-rpg-game` branch or clone this repository.
