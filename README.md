@@ -5,24 +5,21 @@ A self-contained 2D top-down fantasy action RPG prototype, written in GDScript a
 ## Current features
 
 - Three explorable areas: village, forest, and shadow dungeon.
-- Procedural pixel-art hero with four-direction facing, a four-frame walk cycle, idle state, and directional sword-swing effect.
+- Procedural pixel-art hero, Elder NPC, and village merchant.
 - Real-time melee combat, enemy health bars, and a large dungeon boss.
-- Character progression: HP, level, XP, gold, and skill points.
-- Magic system with a regenerating mana pool and an on-screen mana bar.
-- Active Fireball spell: automatically targets the nearest enemy within range, deals skill-level-scaled damage, and uses mana and a cooldown.
-- Active Heal spell: restores skill-level-scaled HP, using mana and a cooldown.
-- Touch-accessible magic buttons for Android landscape play.
-- Magic skill tree: spend one earned skill point to upgrade Fireball or Heal, each up to level 5.
-- Mana capacity increases when the character levels up; each level also grants one skill point.
-- Android inventory/equipment panel with weapon, armor, helmet, accessory, attack, defense, HP, gold, and potion count.
-- Four equipment slots with upgrades that affect attack/defense and add visible character details.
+- Character progression: HP, level, XP, gold, mana, and skill points.
+- Active Fireball and Heal spells, regenerating mana, and an upgradeable magic skill tree.
+- Village merchant with a buy/sell interface designed for Android landscape touch.
+- Buy Potions for 25 Gold and upgrade weapon, armor, helmet, and accessory using the existing escalating upgrade prices.
+- Sell monster materials one item per transaction: Slime Gel for 4 Gold, Forest Herb for 8 Gold, and Boss Core for 75 Gold.
+- Transaction checks prevent purchases without enough Gold and sales without stock; Gold and inventory counts update and save immediately.
 - Quest to defeat five forest Slimes, then unlock the dungeon; boss reward and persistent save data.
-- On-device save file at `user://eldoria_save.json`, including mana, spell levels, and unspent skill points.
-- Android touch joystick, attack, talk, inventory, Fireball, Heal, and skill-tree controls.
+- On-device save file at `user://eldoria_save.json`, including equipment, inventory, magic progression, and currency.
+- Android touch joystick, attack, talk/interact, inventory, Fireball, Heal, and skill-tree controls.
 
 ## Android-first development status
 
-The current animation pass is procedural and does not yet use an imported sprite-sheet texture or Godot SpriteFrames resource. The project uses the GL Compatibility renderer for broad Android support. The source has not yet been run through the Godot editor in this environment; open it in Godot 4.x and check the debugger before exporting.
+The game is designed for Android phones in landscape orientation and uses the GL Compatibility renderer. Character and environment art are currently procedural; the animation pass does not yet use imported sprite sheets or Godot SpriteFrames resources. The source has not yet been run through the Godot editor in this environment; open it in Godot 4.x and check the debugger before exporting.
 
 ## Open the project
 
@@ -37,31 +34,30 @@ The current animation pass is procedural and does not yet use an imported sprite
 |---|---|
 | Move | Virtual joystick |
 | Attack | Red attack button |
-| Talk / interact | Gold button |
+| Talk / interact | Gold button (near Elder or merchant) |
 | Open inventory | Blue bag button |
-| Cast Fireball | Blue magic button |
-| Cast Heal | Green magic button |
+| Cast Fireball / Heal | Blue / green magic buttons |
 | Open skill tree | Tap **SKILL** near the top of the screen |
-| Upgrade a spell | Tap its row in the skill-tree panel |
 | Use potion | Inventory panel |
+| Merchant transactions | Stand near the PEDAGANG NPC, tap the gold interact button, then tap a shop row |
 
-Keyboard input remains available for editor-side development: WASD/arrow keys to move, Space to attack, E to interact, I to open inventory, Q to cast Fireball, F to cast Heal, K to open/close the skill tree, H to use a potion, and F5 to save.
+Keyboard input remains available for editor-side development: WASD/arrow keys to move, Space to attack, E to interact with nearby NPCs, I to open inventory, Q to cast Fireball, F to cast Heal, K to open/close the skill tree, H to use a potion, and F5 to save. Escape closes open panels.
 
 ## Progression route
 
 1. Speak with the Elder in the village.
-2. Enter the forest through the eastern gate.
-3. Defeat five Slimes and return to the Elder.
-4. Collect the quest reward; the northern dungeon gate unlocks.
-5. Enter the dungeon, defeat the Shadow Boss, and collect the Boss Core.
-6. Defeat enemies to gain XP. Each character level grants one skill point and increases maximum mana.
-7. Open the skill tree and spend points to strengthen Fireball or Heal.
+2. Visit the merchant near the center-right of the village to buy supplies or sell collected materials.
+3. Enter the forest through the eastern gate.
+4. Defeat five Slimes and return to the Elder.
+5. Collect the quest reward; the northern dungeon gate unlocks.
+6. Enter the dungeon, defeat the Shadow Boss, and collect the Boss Core.
+7. Sell gathered materials to the merchant when back in the village.
 
 ## Project structure
 
 - `project.godot` — Godot project configuration.
 - `scenes/main.tscn` — main scene.
-- `scripts/game.gd` — game loop, procedural visuals, combat, magic, skill tree, zones, inventory, upgrades, quest, and save/load.
+- `scripts/game.gd` — game loop, procedural visuals, combat, magic, merchant economy, inventory, upgrades, quest, and save/load.
 
 ## Android export
 
