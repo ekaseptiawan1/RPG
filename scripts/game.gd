@@ -26,6 +26,8 @@ var attack_cooldown := 0.0
 var hurt_cooldown := 0.0
 var attack_flash := 0.0
 var anim_time := 0.0
+var attack_anim_timer := 0.0
+var player_anim_state := "idle"
 var facing := Vector2.DOWN
 var message := "Temui Tetua Desa. Tekan E untuk berbicara."
 var message_timer := 5.0
@@ -54,6 +56,7 @@ func _process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
 	attack_flash = maxf(0.0, attack_flash - delta)
+	attack_anim_timer = maxf(0.0, attack_anim_timer - delta)
 	message_timer = maxf(0.0, message_timer - delta)
 	if game_finished:
 		queue_redraw()
@@ -71,9 +74,12 @@ func _process(delta: float) -> void:
 			direction = direction.normalized()
 		if direction.length() > 0.05:
 			facing = direction.normalized()
+			player_anim_state = "walk"
 			player_pos += direction.normalized() * PLAYER_SPEED * delta
 			player_pos.x = clampf(player_pos.x, 30.0, WORLD_SIZE.x - 30.0)
 			player_pos.y = clampf(player_pos.y, 30.0, WORLD_SIZE.y - 30.0)
+		elif attack_anim_timer <= 0.0:
+			player_anim_state = "idle"
 		if Input.is_key_pressed(KEY_SPACE) or attack_touch:
 			_attack()
 		_check_zone_gate()
@@ -124,6 +130,8 @@ func _attack() -> void:
 		return
 	attack_cooldown = 0.38
 	attack_flash = 0.16
+	attack_anim_timer = 0.24
+	player_anim_state = "attack"
 	var best_index := -1
 	var best_dist := 105.0
 	for i in range(enemies.size()):
@@ -401,22 +409,37 @@ func _draw_gate(p: Vector2, label: String) -> void:
 	draw_string(ThemeDB.fallback_font,p+Vector2(-45,52),label,HORIZONTAL_ALIGNMENT_CENTER,90,12,Color.WHITE)
 
 func _draw_pixel_character(p: Vector2, tint: Color, is_player: bool) -> void:
-	var step := sin(anim_time*12.0) * 3.0 if is_player and (move_touch.length()>0.1 or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_D)) else 0.0
-	draw_rect(Rect2(p+Vector2(-10,12),Vector2(20,5)),Color(0,0,0,0.28))
-	# Pixel-art boots and alternating legs create a simple walk cycle.
-	draw_rect(Rect2(p+Vector2(-8,7+step),Vector2(6,9)),Color(0.20,0.13,0.10))
-	draw_rect(Rect2(p+Vector2(2,7-step),Vector2(6,9)),Color(0.20,0.13,0.10))
-	draw_rect(Rect2(p+Vector2(-9,-5),Vector2(18,15)),tint.darkened(0.18))
-	draw_rect(Rect2(p+Vector2(-7,-11),Vector2(14,9)),tint)
-	draw_rect(Rect2(p+Vector2(-6,-21),Vector2(12,11)),Color(0.83,0.62,0.43))
-	draw_rect(Rect2(p+Vector2(-8,-23),Vector2(16,5)),Color(0.25,0.16,0.12))
-	draw_rect(Rect2(p+Vector2(-5,-15),Vector2(2,2)),Color(0.08,0.08,0.08))
-	draw_rect(Rect2(p+Vector2(3,-15),Vector2(2,2)),Color(0.08,0.08,0.08))
+	# Four-direction procedural animation. Kept lightweight for Android's GL Compatibility renderer.
+	var moving := is_player and player_anim_state == "walk"
+	var attacking := is_player and player_anim_state == "attack" and attack_anim_timer > 0.0
+	var frame := int(anim_time * (10.0 if moving else 5.0)) % 4
+	var stride := 0.0
+	if moving:
+		stride = [-3.0, 0.0, 3.0, 0.0][frame]
+	var bob := -2.0 if moving and frame % 2 == 1 else 0.0
+	var body := p + Vector2(0, bob)
+	draw_rect(Rect2(p+Vector2(-11,13),Vector2(22,5)),Color(0,0,0,0.30))
+	# Alternating legs form a compact four-frame walk cycle.
+	draw_rect(Rect2(body+Vector2(-8,7+stride),Vector2(6,9)),Color(0.20,0.13,0.10))
+	draw_rect(Rect2(body+Vector2(2,7-stride),Vector2(6,9)),Color(0.20,0.13,0.10))
+	draw_rect(Rect2(body+Vector2(-9,-5),Vector2(18,15)),tint.darkened(0.18))
+	draw_rect(Rect2(body+Vector2(-7,-11),Vector2(14,9)),tint)
+	draw_rect(Rect2(body+Vector2(-6,-21),Vector2(12,11)),Color(0.83,0.62,0.43))
+	draw_rect(Rect2(body+Vector2(-8,-23),Vector2(16,5)),Color(0.25,0.16,0.12))
+	if not is_player or facing.y >= 0.0:
+		draw_rect(Rect2(body+Vector2(-5,-15),Vector2(2,2)),Color(0.08,0.08,0.08))
+		draw_rect(Rect2(body+Vector2(3,-15),Vector2(2,2)),Color(0.08,0.08,0.08))
 	if is_player:
-		draw_rect(Rect2(p+Vector2(8,-8),Vector2(4,18)),Color(0.72,0.76,0.82))
-		draw_rect(Rect2(p+Vector2(7,-12),Vector2(6,5)),Color(0.95,0.82,0.42))
+		# Weapon direction follows the last movement/facing direction.
+		var weapon_dir := facing.normalized()
+		if attacking:
+			weapon_dir = facing.rotated(-0.85 if facing.x >= 0.0 else 0.85).normalized()
+			draw_arc(p,34.0,weapon_dir.angle()-0.75,weapon_dir.angle()+0.75,12,Color(1.0,0.84,0.42,0.85),3.0)
+		var hand := body + weapon_dir * 11.0 + Vector2(0,-2)
+		draw_line(hand,hand+weapon_dir*19.0,Color(0.78,0.82,0.90),4.0)
+		draw_line(hand+weapon_dir*15.0,hand+weapon_dir*22.0,Color(0.98,0.79,0.35),2.0)
 	else:
-		draw_rect(Rect2(p+Vector2(-11,-8),Vector2(22,3)),Color(0.85,0.65,0.24))
+		draw_rect(Rect2(body+Vector2(-11,-8),Vector2(22,3)),Color(0.85,0.65,0.24))
 	draw_string(ThemeDB.fallback_font,p+Vector2(-35,-29),"KAMU" if is_player else "TETUA",HORIZONTAL_ALIGNMENT_CENTER,70,10,Color.WHITE)
 
 func _draw_enemy(e: Dictionary, camera: Vector2) -> void:
