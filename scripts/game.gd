@@ -32,6 +32,7 @@ var equipment := {"weapon":"Pedang Karatan", "armor":"Baju Petualang", "helm":"T
 var inventory := {"Potion": 3, "Slime Gel": 0, "Forest Herb": 0, "Boss Core": 0}
 var enemies: Array[Dictionary] = []
 var npc_pos := Vector2(650, 500)
+var merchant_pos := Vector2(850, 500)
 var zone := "village"
 var move_touch := Vector2.ZERO
 var attack_touch := false
@@ -47,6 +48,7 @@ var message_timer := 5.0
 var dialogue_open := false
 var inventory_open := false
 var skill_tree_open := false
+var merchant_open := false
 var game_finished := false
 var boss_defeated := false
 var quest_kills := 0
@@ -80,7 +82,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	if not dialogue_open and not inventory_open and not skill_tree_open:
+	if not dialogue_open and not inventory_open and not skill_tree_open and not merchant_open:
 		var direction := Vector2.ZERO
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): direction.x -= 1.0
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): direction.x += 1.0
@@ -288,7 +290,10 @@ func _upgrade_skill(skill: String) -> void:
 	_save_game()
 
 func _interact() -> void:
-	if zone == "village" and player_pos.distance_to(npc_pos) < 130.0:
+	if zone == "village" and player_pos.distance_to(merchant_pos) < 135.0:
+		merchant_open = true
+		_set_message("Selamat datang! Beli perlengkapan atau jual hasil buruanmu.")
+	elif zone == "village" and player_pos.distance_to(npc_pos) < 130.0:
 		dialogue_open = true
 		if quest_complete and not reward_claimed:
 			dialogue_text = "Luar biasa! Hutan kembali aman. Terima 60 Gold sebagai hadiah.\nMisi berikutnya: jelajahi gerbang dungeon di utara."
@@ -384,6 +389,27 @@ func _buy_accessory() -> void:
 	_set_message("Aksesori dipasang: %s. Pertahanan meningkat!" % equipment["accessory"])
 	_save_game()
 
+func _merchant_buy_potion() -> void:
+	var cost := 25
+	if gold < cost:
+		_set_message("Gold tidak cukup. Butuh %d." % cost)
+		return
+	gold -= cost
+	potions += 1
+	inventory["Potion"] = potions
+	_set_message("Potion dibeli seharga 25 Gold.")
+	_save_game()
+
+func _merchant_sell_item(item_name: String, price: int) -> void:
+	var amount := int(inventory.get(item_name, 0))
+	if amount <= 0:
+		_set_message("Kamu tidak punya %s untuk dijual." % item_name)
+		return
+	inventory[item_name] = amount - 1
+	gold += price
+	_set_message("%s terjual. +%d Gold." % [item_name, price])
+	_save_game()
+
 func _set_message(value: String) -> void:
 	message = value
 	message_timer = 3.5
@@ -428,6 +454,16 @@ func _input(event: InputEvent) -> void:
 				if p.x > get_viewport_rect().size.x*0.5+250 and p.y < 100.0: skill_tree_open = false
 				elif p.y >= 125.0 and p.y < 205.0: _upgrade_skill("fireball")
 				elif p.y >= 205.0 and p.y < 285.0: _upgrade_skill("heal")
+			elif merchant_open:
+				if p.x > get_viewport_rect().size.x*0.5+260 and p.y < 100.0: merchant_open = false
+				elif p.y >= 112.0 and p.y < 158.0: _merchant_buy_potion()
+				elif p.y >= 158.0 and p.y < 204.0: _buy_weapon()
+				elif p.y >= 204.0 and p.y < 250.0: _buy_armor()
+				elif p.y >= 250.0 and p.y < 296.0: _buy_helm()
+				elif p.y >= 296.0 and p.y < 342.0: _buy_accessory()
+				elif p.y >= 342.0 and p.y < 388.0: _merchant_sell_item("Slime Gel", 4)
+				elif p.y >= 388.0 and p.y < 434.0: _merchant_sell_item("Forest Herb", 8)
+				elif p.y >= 434.0 and p.y < 480.0: _merchant_sell_item("Boss Core", 75)
 			elif inventory_open:
 				if p.x > get_viewport_rect().size.x*0.5+250 and p.y < 100.0: inventory_open = false
 				elif p.y >= 116.0 and p.y < 164.0: _buy_weapon()
@@ -519,6 +555,7 @@ func _draw() -> void:
 	_draw_world(camera,screen)
 	if zone == "village":
 		_draw_pixel_character(npc_pos-camera,Color(0.95,0.72,0.30),false)
+		_draw_merchant_character(merchant_pos-camera)
 	for e in enemies:
 		if e["alive"]: _draw_enemy(e,camera)
 	_draw_pixel_character(player_pos-camera,Color(0.28,0.68,0.96),true)
@@ -526,6 +563,7 @@ func _draw() -> void:
 	_draw_touch_controls(screen)
 	if dialogue_open: _draw_dialogue(screen)
 	if inventory_open: _draw_inventory(screen)
+	if merchant_open: _draw_merchant(screen)
 	if skill_tree_open: _draw_skill_tree(screen)
 	if game_finished: _draw_game_over(screen)
 
@@ -619,6 +657,13 @@ func _draw_pixel_character(p: Vector2, tint: Color, is_player: bool) -> void:
 		draw_rect(Rect2(body+Vector2(-11,-8),Vector2(22,3)),Color(0.85,0.65,0.24))
 	draw_string(ThemeDB.fallback_font,p+Vector2(-35,-29),"KAMU" if is_player else "TETUA",HORIZONTAL_ALIGNMENT_CENTER,70,10,Color.WHITE)
 
+func _draw_merchant_character(p: Vector2) -> void:
+	draw_rect(Rect2(p+Vector2(-10,-5),Vector2(20,24)),Color(0.22,0.42,0.38))
+	draw_rect(Rect2(p+Vector2(-7,-21),Vector2(14,16)),Color(0.82,0.61,0.42))
+	draw_rect(Rect2(p+Vector2(-12,-25),Vector2(24,7)),Color(0.65,0.38,0.16))
+	draw_rect(Rect2(p+Vector2(-13,-18),Vector2(26,4)),Color(0.65,0.38,0.16))
+	draw_string(ThemeDB.fallback_font,p+Vector2(-38,-32),"PEDAGANG",HORIZONTAL_ALIGNMENT_CENTER,76,10,Color(1.0,0.88,0.55))
+
 func _draw_enemy(e: Dictionary, camera: Vector2) -> void:
 	var p: Vector2 = e["pos"]-camera
 	if e["kind"] == "boss":
@@ -708,6 +753,29 @@ func _draw_inventory(screen: Vector2) -> void:
 	draw_rect(Rect2(panel.position.x+24,item_y,260,42),Color(0.18,0.42,0.28),true,8)
 	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+24,item_y+27),"POTION x%d  (+55 HP)" % potions,HORIZONTAL_ALIGNMENT_CENTER,260,13,Color.WHITE)
 	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+310,item_y+27),"GOLD: %d  | Ketuk kanan atas untuk tutup" % gold,HORIZONTAL_ALIGNMENT_LEFT,260,12,Color(0.80,0.84,0.90))
+
+func _draw_merchant(screen: Vector2) -> void:
+	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.74))
+	var panel := Rect2(screen.x*0.5-325,24,650,screen.y-48)
+	draw_rect(panel,Color(0.055,0.075,0.095,0.99),true,14)
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+24,58),"TOKO PEDAGANG",HORIZONTAL_ALIGNMENT_LEFT,560,22,Color(0.96,0.80,0.43))
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+24,83),"GOLD: %d  | Beli perlengkapan, jual material satu per satu." % gold,HORIZONTAL_ALIGNMENT_LEFT,590,13,Color.WHITE)
+	var rows := [
+		["BELI Potion (+55 HP)", "25 G  | Stok: %d" % potions],
+		["UPGRADE Senjata", "%d G  | Lv %d" % [weapon_level*50,weapon_level]],
+		["UPGRADE Armor", "%d G  | Lv %d" % [(armor_level+1)*45,armor_level]],
+		["UPGRADE Helm", "%d G  | Lv %d" % [(helm_level+1)*65,helm_level]],
+		["UPGRADE Aksesori", "%d G  | Lv %d" % [(accessory_level+1)*80,accessory_level]],
+		["JUAL Slime Gel x%d" % int(inventory.get("Slime Gel",0)), "+4 G / buah"],
+		["JUAL Forest Herb x%d" % int(inventory.get("Forest Herb",0)), "+8 G / buah"],
+		["JUAL Boss Core x%d" % int(inventory.get("Boss Core",0)), "+75 G / buah"]
+	]
+	for i in range(rows.size()):
+		var y := 104.0 + i*46.0
+		draw_rect(Rect2(panel.position.x+20,y,610,40),Color(0.13,0.18,0.22),true,7)
+		draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+34,y+25),rows[i][0],HORIZONTAL_ALIGNMENT_LEFT,365,13,Color.WHITE)
+		draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+420,y+25),rows[i][1],HORIZONTAL_ALIGNMENT_LEFT,195,12,Color(0.98,0.82,0.45))
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+24,screen.y-34),"Ketuk baris untuk transaksi. Penjualan mengurangi stok material 1 buah.",HORIZONTAL_ALIGNMENT_LEFT,600,11,Color(0.78,0.84,0.88))
 
 func _draw_skill_tree(screen: Vector2) -> void:
 	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.72))
