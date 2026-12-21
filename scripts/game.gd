@@ -419,12 +419,15 @@ func _input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_E:
 				if dialogue_open: _close_dialogue()
+				elif merchant_open: merchant_open = false
 				elif not inventory_open: _interact()
 			KEY_I:
 				inventory_open = not inventory_open
 			KEY_ESCAPE:
 				if dialogue_open: _close_dialogue()
 				elif inventory_open: inventory_open = false
+				elif merchant_open: merchant_open = false
+				elif skill_tree_open: skill_tree_open = false
 			KEY_H:
 				_use_potion()
 			KEY_1:
