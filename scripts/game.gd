@@ -16,6 +16,9 @@ var gold := 35
 var potions := 3
 var weapon_level := 1
 var armor_level := 0
+var helm_level := 0
+var accessory_level := 0
+var equipment := {"weapon":"Pedang Karatan", "armor":"Baju Petualang", "helm":"Tanpa Helm", "accessory":"Tanpa Aksesori"}
 var inventory := {"Potion": 3, "Slime Gel": 0, "Forest Herb": 0, "Boss Core": 0}
 var enemies: Array[Dictionary] = []
 var npc_pos := Vector2(650, 500)
@@ -115,10 +118,11 @@ func _update_enemies(delta: float) -> void:
 			pos += (player_pos - pos).normalized() * speed * delta
 		elif dist <= 38.0 and e["hit_timer"] <= 0.0 and hurt_cooldown <= 0.0:
 			var damage := 9 if e["kind"] != "boss" else 20
-			player_hp -= maxi(1, damage - armor_level * 3)
+			var reduced_damage := maxi(1, damage - armor_level * 3 - accessory_level * 2)
+			player_hp -= reduced_damage
 			hurt_cooldown = 0.75
 			e["hit_timer"] = 1.1
-			_set_message("Kamu terkena serangan! -%d HP" % maxi(1, damage - armor_level * 3))
+			_set_message("Kamu terkena serangan! -%d HP" % reduced_damage)
 			if player_hp <= 0:
 				player_hp = 0
 				game_finished = true
@@ -145,7 +149,7 @@ func _attack() -> void:
 		_set_message("Tidak ada musuh dalam jangkauan.")
 		return
 	var target: Dictionary = enemies[best_index]
-	var damage := 1 + weapon_level
+	var damage := 1 + weapon_level + helm_level
 	target["hp"] = int(target["hp"]) - damage
 	if int(target["hp"]) <= 0:
 		target["alive"] = false
@@ -251,6 +255,28 @@ func _buy_armor() -> void:
 	_set_message("Armor ditingkatkan ke level %d!" % armor_level)
 	_save_game()
 
+func _buy_helm() -> void:
+	var cost := (helm_level + 1) * 65
+	if gold < cost:
+		_set_message("Gold tidak cukup. Butuh %d." % cost)
+		return
+	gold -= cost
+	helm_level += 1
+	equipment["helm"] = ["Tanpa Helm", "Helm Kulit", "Helm Penjaga", "Mahkota Baja"][mini(helm_level, 3)]
+	_set_message("Helm dipasang: %s. Serangan meningkat!" % equipment["helm"])
+	_save_game()
+
+func _buy_accessory() -> void:
+	var cost := (accessory_level + 1) * 80
+	if gold < cost:
+		_set_message("Gold tidak cukup. Butuh %d." % cost)
+		return
+	gold -= cost
+	accessory_level += 1
+	equipment["accessory"] = ["Tanpa Aksesori", "Liontin Perunggu", "Jimat Hutan", "Kristal Bayangan"][mini(accessory_level, 3)]
+	_set_message("Aksesori dipasang: %s. Pertahanan meningkat!" % equipment["accessory"])
+	_save_game()
+
 func _set_message(value: String) -> void:
 	message = value
 	message_timer = 3.5
@@ -272,6 +298,10 @@ func _input(event: InputEvent) -> void:
 				_buy_weapon()
 			KEY_2:
 				_buy_armor()
+			KEY_3:
+				_buy_helm()
+			KEY_4:
+				_buy_accessory()
 			KEY_F5:
 				_save_game()
 			KEY_R:
@@ -282,10 +312,12 @@ func _input(event: InputEvent) -> void:
 			if dialogue_open:
 				_close_dialogue()
 			elif inventory_open:
-				if p.x > 650.0: inventory_open = false
-				elif p.y > 290.0 and p.y < 350.0: _use_potion()
-				elif p.y >= 350.0 and p.y < 400.0: _buy_weapon()
-				elif p.y >= 400.0: _buy_armor()
+				if p.x > get_viewport_rect().size.x*0.5+250 and p.y < 100.0: inventory_open = false
+				elif p.y >= 116.0 and p.y < 164.0: _buy_weapon()
+				elif p.y >= 164.0 and p.y < 212.0: _buy_armor()
+				elif p.y >= 212.0 and p.y < 260.0: _buy_helm()
+				elif p.y >= 260.0 and p.y < 308.0: _buy_accessory()
+				elif p.y > get_viewport_rect().size.y-105.0: _use_potion()
 			elif game_finished:
 				_restart()
 			elif p.x > 700 and p.y > 380 and p.y < 520:
@@ -315,7 +347,7 @@ func _save_game() -> void:
 	var data := {
 		"player_pos":[player_pos.x,player_pos.y], "player_hp":player_hp, "max_hp":max_hp,
 		"player_level":player_level, "player_xp":player_xp, "gold":gold, "potions":potions,
-		"weapon_level":weapon_level, "armor_level":armor_level, "inventory":inventory,
+		"weapon_level":weapon_level, "armor_level":armor_level, "helm_level":helm_level, "accessory_level":accessory_level, "equipment":equipment, "inventory":inventory,
 		"zone":zone, "quest_kills":quest_kills, "quest_complete":quest_complete,
 		"reward_claimed":reward_claimed, "boss_defeated":boss_defeated
 	}
@@ -341,6 +373,9 @@ func _load_game() -> void:
 	potions = int(d.get("potions",3))
 	weapon_level = int(d.get("weapon_level",1))
 	armor_level = int(d.get("armor_level",0))
+	helm_level = int(d.get("helm_level",0))
+	accessory_level = int(d.get("accessory_level",0))
+	equipment = d.get("equipment",equipment)
 	inventory = d.get("inventory",inventory)
 	zone = str(d.get("zone","village"))
 	quest_kills = int(d.get("quest_kills",0))
@@ -426,6 +461,18 @@ func _draw_pixel_character(p: Vector2, tint: Color, is_player: bool) -> void:
 	draw_rect(Rect2(body+Vector2(-7,-11),Vector2(14,9)),tint)
 	draw_rect(Rect2(body+Vector2(-6,-21),Vector2(12,11)),Color(0.83,0.62,0.43))
 	draw_rect(Rect2(body+Vector2(-8,-23),Vector2(16,5)),Color(0.25,0.16,0.12))
+	if is_player:
+		if armor_level > 0:
+			var armor_tint := Color(0.42,0.48,0.58) if armor_level == 1 else Color(0.68,0.55,0.30)
+			draw_rect(Rect2(body+Vector2(-10,-6),Vector2(20,13)),armor_tint)
+			draw_rect(Rect2(body+Vector2(-12,-4),Vector2(4,10)),armor_tint.lightened(0.15))
+			draw_rect(Rect2(body+Vector2(8,-4),Vector2(4,10)),armor_tint.lightened(0.15))
+		if helm_level > 0:
+			var helm_tint := Color(0.45,0.50,0.58) if helm_level == 1 else Color(0.78,0.68,0.40)
+			draw_rect(Rect2(body+Vector2(-8,-24),Vector2(16,8)),helm_tint)
+			draw_rect(Rect2(body+Vector2(-10,-19),Vector2(20,3)),helm_tint.darkened(0.15))
+		if accessory_level > 0:
+			draw_circle(body+Vector2(0,1),3.0,Color(0.30,0.85,0.95) if accessory_level == 1 else Color(0.75,0.45,0.95))
 	if not is_player or facing.y >= 0.0:
 		draw_rect(Rect2(body+Vector2(-5,-15),Vector2(2,2)),Color(0.08,0.08,0.08))
 		draw_rect(Rect2(body+Vector2(3,-15),Vector2(2,2)),Color(0.08,0.08,0.08))
@@ -469,7 +516,7 @@ func _draw_hud(screen: Vector2) -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(26,115),"AREA: "+zone.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,280,11,Color(0.72,0.82,0.90))
 	draw_rect(Rect2(screen.x-250,12,238,86),Color(0.025,0.035,0.055,0.92),true,10)
 	draw_string(ThemeDB.fallback_font,Vector2(screen.x-236,37),"MISI HUTAN: %d/5" % mini(quest_kills,5),HORIZONTAL_ALIGNMENT_LEFT,220,13,Color(0.96,0.80,0.43))
-	draw_string(ThemeDB.fallback_font,Vector2(screen.x-236,59),"Senjata +%d  Armor +%d" % [weapon_level,armor_level],HORIZONTAL_ALIGNMENT_LEFT,220,12,Color.WHITE)
+	draw_string(ThemeDB.fallback_font,Vector2(screen.x-236,59),"Wpn %d Arm %d Helm %d Aks %d" % [weapon_level,armor_level,helm_level,accessory_level],HORIZONTAL_ALIGNMENT_LEFT,220,12,Color.WHITE)
 	draw_string(ThemeDB.fallback_font,Vector2(screen.x-236,81),"Potion: %d  (H)" % potions,HORIZONTAL_ALIGNMENT_LEFT,220,12,Color.WHITE)
 	if message_timer>0 and message!="":
 		draw_rect(Rect2(screen.x*0.5-250,112,500,34),Color(0.02,0.03,0.05,0.88),true,8)
@@ -497,20 +544,26 @@ func _draw_dialogue(screen: Vector2) -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(360,361),"LANJUT",HORIZONTAL_ALIGNMENT_CENTER,240,17,Color.WHITE)
 
 func _draw_inventory(screen: Vector2) -> void:
-	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.65))
-	draw_rect(Rect2(170,70,620,410),Color(0.055,0.07,0.10,0.98),true,14)
-	draw_string(ThemeDB.fallback_font,Vector2(205,112),"TAS & PERLENGKAPAN",HORIZONTAL_ALIGNMENT_LEFT,540,23,Color(0.96,0.80,0.43))
-	draw_string(ThemeDB.fallback_font,Vector2(205,155),"Potion: %d     Slime Gel: %d" % [potions,int(inventory.get("Slime Gel",0))],HORIZONTAL_ALIGNMENT_LEFT,540,16,Color.WHITE)
-	draw_string(ThemeDB.fallback_font,Vector2(205,187),"Forest Herb: %d     Boss Core: %d" % [int(inventory.get("Forest Herb",0)),int(inventory.get("Boss Core",0))],HORIZONTAL_ALIGNMENT_LEFT,540,16,Color.WHITE)
-	draw_string(ThemeDB.fallback_font,Vector2(205,230),"SENJATA level %d  | Upgrade: %d Gold (tombol 1)" % [weapon_level,weapon_level*50],HORIZONTAL_ALIGNMENT_LEFT,550,14,Color(0.85,0.88,0.95))
-	draw_string(ThemeDB.fallback_font,Vector2(205,263),"ARMOR level %d  | Upgrade: %d Gold (tombol 2)" % [armor_level,(armor_level+1)*45],HORIZONTAL_ALIGNMENT_LEFT,550,14,Color(0.85,0.88,0.95))
-	draw_rect(Rect2(205,295,230,45),Color(0.18,0.42,0.28),true,8)
-	draw_string(ThemeDB.fallback_font,Vector2(205,323),"GUNAKAN POTION (H)",HORIZONTAL_ALIGNMENT_CENTER,230,13,Color.WHITE)
-	draw_rect(Rect2(205,350,230,42),Color(0.30,0.32,0.48),true,8)
-	draw_string(ThemeDB.fallback_font,Vector2(205,377),"UPGRADE SENJATA (1)",HORIZONTAL_ALIGNMENT_CENTER,230,13,Color.WHITE)
-	draw_rect(Rect2(205,402,230,42),Color(0.38,0.30,0.20),true,8)
-	draw_string(ThemeDB.fallback_font,Vector2(205,429),"UPGRADE ARMOR (2)",HORIZONTAL_ALIGNMENT_CENTER,230,13,Color.WHITE)
-	draw_string(ThemeDB.fallback_font,Vector2(470,440),"Ketuk kanan atas untuk tutup",HORIZONTAL_ALIGNMENT_LEFT,270,12,Color(0.75,0.80,0.88))
+	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.68))
+	var panel := Rect2(screen.x*0.5-300,32,600,screen.y-64)
+	draw_rect(panel,Color(0.055,0.07,0.10,0.98),true,14)
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+28,68),"PERLENGKAPAN & TAS",HORIZONTAL_ALIGNMENT_LEFT,540,22,Color(0.96,0.80,0.43))
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+28,96),"ATK %d   DEF %d   HP %d" % [1+weapon_level+helm_level,armor_level*3+accessory_level*2,max_hp],HORIZONTAL_ALIGNMENT_LEFT,540,14,Color.WHITE)
+	var rows := [
+		["SENJATA",str(equipment.get("weapon","Pedang Karatan")),weapon_level*50],
+		["ARMOR",str(equipment.get("armor","Baju Petualang")),(armor_level+1)*45],
+		["HELM",str(equipment.get("helm","Tanpa Helm")),(helm_level+1)*65],
+		["AKSESORI",str(equipment.get("accessory","Tanpa Aksesori")),(accessory_level+1)*80]
+	]
+	for i in range(rows.size()):
+		var y := 116.0 + i*48.0
+		draw_rect(Rect2(panel.position.x+24,y,552,40),Color(0.13,0.17,0.23),true,7)
+		draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+36,y+25),"%s: %s" % [rows[i][0],rows[i][1]],HORIZONTAL_ALIGNMENT_LEFT,335,13,Color.WHITE)
+		draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+375,y+25),"BELI %d G" % int(rows[i][2]),HORIZONTAL_ALIGNMENT_LEFT,170,12,Color(0.98,0.82,0.45))
+	var item_y := panel.position.y + panel.size.y - 68
+	draw_rect(Rect2(panel.position.x+24,item_y,260,42),Color(0.18,0.42,0.28),true,8)
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+24,item_y+27),"POTION x%d  (+55 HP)" % potions,HORIZONTAL_ALIGNMENT_CENTER,260,13,Color.WHITE)
+	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+310,item_y+27),"GOLD: %d  | Ketuk kanan atas untuk tutup" % gold,HORIZONTAL_ALIGNMENT_LEFT,260,12,Color(0.80,0.84,0.90))
 
 func _draw_game_over(screen: Vector2) -> void:
 	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.72))
