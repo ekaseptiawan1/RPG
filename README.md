@@ -5,16 +5,26 @@ A self-contained 2D top-down fantasy action RPG prototype, written in GDScript a
 ## Current features
 
 - Three explorable areas: village, forest, and shadow dungeon.
-- Procedural pixel-art hero with four-direction facing, a four-frame walk cycle, idle state, and a directional sword-swing effect; NPC visuals are also procedural.
-- Real-time combat, enemy health bars, and a large dungeon boss.
-- Character progression: HP, level, XP, gold.
-- Android inventory/equipment panel showing equipped gear, attack, defense, HP, gold, and potion count.
-- Potion healing and four equipment slots: weapon, armor, helmet, and accessory. Equipment upgrades affect attack/defense and add visible character details.
-- Quest to defeat five forest Slimes, then unlock the dungeon.
-- Boss reward and persistent save data in `user://eldoria_save.json`.
-- Android touch joystick, attack, talk, and inventory controls. Keyboard input remains available for editor-side development.
+- Procedural pixel-art hero with four-direction facing, a four-frame walk cycle, idle state, and directional sword-swing effect.
+- Real-time melee combat, enemy health bars, and a large dungeon boss.
+- Character progression: HP, level, XP, gold, and skill points.
+- Magic system with a regenerating mana pool and an on-screen mana bar.
+- Active Fireball spell: automatically targets the nearest enemy within range, deals skill-level-scaled damage, and uses mana and a cooldown.
+- Active Heal spell: restores skill-level-scaled HP, using mana and a cooldown.
+- Touch-accessible magic buttons for Android landscape play.
+- Magic skill tree: spend one earned skill point to upgrade Fireball or Heal, each up to level 5.
+- Mana capacity increases when the character levels up; each level also grants one skill point.
+- Android inventory/equipment panel with weapon, armor, helmet, accessory, attack, defense, HP, gold, and potion count.
+- Four equipment slots with upgrades that affect attack/defense and add visible character details.
+- Quest to defeat five forest Slimes, then unlock the dungeon; boss reward and persistent save data.
+- On-device save file at `user://eldoria_save.json`, including mana, spell levels, and unspent skill points.
+- Android touch joystick, attack, talk, inventory, Fireball, Heal, and skill-tree controls.
 
-## Android-first development status\n\nThe current animation pass is procedural and does not yet use an imported sprite-sheet texture or Godot SpriteFrames resource. This keeps the prototype asset-free while establishing the directional animation states; dedicated sprite-sheet artwork is a follow-on task. The project uses the GL Compatibility renderer for broad Android support.\n\n## Open the project
+## Android-first development status
+
+The current animation pass is procedural and does not yet use an imported sprite-sheet texture or Godot SpriteFrames resource. The project uses the GL Compatibility renderer for broad Android support. The source has not yet been run through the Godot editor in this environment; open it in Godot 4.x and check the debugger before exporting.
+
+## Open the project
 
 1. Install Godot 4.x.
 2. Download the ZIP from the `new-rpg-game` branch or clone this repository.
@@ -23,16 +33,19 @@ A self-contained 2D top-down fantasy action RPG prototype, written in GDScript a
 
 ## Controls
 
-| Action | Desktop | Android |
-|---|---|---|
-| Move | WASD / Arrow keys | Virtual joystick |
-| Attack | Space | Red attack button |
-| Talk / interact | E | Gold button |
-| Open inventory | I | Blue bag button |
-| Use potion | H | Inventory button |
-| Upgrade weapon | 1 | Inventory button |
-| Upgrade armor | 2 | Inventory button |
-| Save | F5 / auto-save | Auto-save on pause/close |
+| Action | Android |
+|---|---|
+| Move | Virtual joystick |
+| Attack | Red attack button |
+| Talk / interact | Gold button |
+| Open inventory | Blue bag button |
+| Cast Fireball | Blue magic button |
+| Cast Heal | Green magic button |
+| Open skill tree | Tap **SKILL** near the top of the screen |
+| Upgrade a spell | Tap its row in the skill-tree panel |
+| Use potion | Inventory panel |
+
+Keyboard input remains available for editor-side development: WASD/arrow keys to move, Space to attack, E to interact, I to open inventory, Q to cast Fireball, F to cast Heal, K to open/close the skill tree, H to use a potion, and F5 to save.
 
 ## Progression route
 
@@ -41,17 +54,15 @@ A self-contained 2D top-down fantasy action RPG prototype, written in GDScript a
 3. Defeat five Slimes and return to the Elder.
 4. Collect the quest reward; the northern dungeon gate unlocks.
 5. Enter the dungeon, defeat the Shadow Boss, and collect the Boss Core.
+6. Defeat enemies to gain XP. Each character level grants one skill point and increases maximum mana.
+7. Open the skill tree and spend points to strengthen Fireball or Heal.
 
 ## Project structure
 
 - `project.godot` — Godot project configuration.
 - `scenes/main.tscn` — main scene.
-- `scripts/game.gd` — game loop, procedural visuals, combat, zones, inventory, upgrades, quest, and save/load.
+- `scripts/game.gd` — game loop, procedural visuals, combat, magic, skill tree, zones, inventory, upgrades, quest, and save/load.
 
 ## Android export
 
 This repository contains the editable Godot source project, not a prebuilt APK. Configure an Android export preset in Godot and install the Android build template, SDK, and JDK as described in the official [Godot Android export documentation](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html).
-
-## Development notes
-
-The visual characters and environment are currently drawn from GDScript primitives in a pixel-art style. Dedicated sprite sheets, frame-based animation resources, sound effects, richer collision/physics, and more quest content can be added in later iterations. This source has not yet been run through the Godot editor in this environment, so please open it in Godot 4.x and check the debugger before exporting.
