@@ -59,6 +59,95 @@ var reward_claimed := false
 var rng := RandomNumberGenerator.new()
 var dialogue_text := ""
 var boss_spawned := false
+var music_player: AudioStreamPlayer
+var sfx_players: Array[AudioStreamPlayer] = []
+var sfx_index := 0
+var impact_timer := 0.0
+var impact_pos := Vector2.ZERO
+var impact_color := Color(1.0,0.82,0.38)
+
+
+func _setup_audio() -> void:
+	music_player = AudioStreamPlayer.new()
+	music_player.name = "ProceduralMusic"
+	music_player.volume_db = -20.0
+	add_child(music_player)
+	music_player.stream = _make_music_stream()
+	music_player.play()
+	for i in range(3):
+		var player := AudioStreamPlayer.new()
+		player.name = "SFXPlayer%d" % i
+		player.volume_db = -8.0
+		add_child(player)
+		sfx_players.append(player)
+
+func _make_music_stream() -> AudioStreamWAV:
+	var rate := 22050
+	var count := rate * 8
+	var samples := PackedByteArray()
+	samples.resize(count * 2)
+	var notes := [220.0,261.63,329.63,392.0,329.63,261.63,196.0,246.94]
+	for i in range(count):
+		var t := float(i)/float(rate)
+		var beat := int(t/0.5)%notes.size()
+		var local_t := fmod(t,0.5)
+		var env := minf(1.0,local_t*12.0)*(0.72+0.28*cos(local_t*PI))
+		var note := notes[beat]
+		var tone := sin(TAU*note*t)*0.12 + sin(TAU*note*0.5*t)*0.08
+		var bass := sin(TAU*[110.0,130.81,98.0,146.83][int(t/2.0)%4]*t)*0.10
+		samples.encode_s16(i*2,int(clampf((tone*env+bass)*0.72,-1.0,1.0)*32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.data = samples
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = count
+	return stream
+
+func _make_sfx_stream(frequency: float, duration: float, style: String) -> AudioStreamWAV:
+	var rate := 22050
+	var count := int(rate*duration)
+	var samples := PackedByteArray()
+	samples.resize(count*2)
+	for i in range(count):
+		var t := float(i)/float(rate)
+		var progress := float(i)/float(maxi(1,count))
+		var freq := frequency
+		if style == "fireball": freq *= 1.0+progress*1.8
+		elif style == "heal": freq *= 1.0-progress*0.35
+		var wave := sin(TAU*freq*t)
+		if style == "hit": wave = signf(wave)*0.65+wave*0.35
+		var envelope := (1.0-progress)*(1.0-progress)
+		samples.encode_s16(i*2,int(clampf(wave*envelope*0.42,-1.0,1.0)*32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.data = samples
+	return stream
+
+func _play_sfx(kind: String) -> void:
+	if sfx_players.is_empty():
+		return
+	var frequency := 180.0
+	var duration := 0.12
+	if kind == "fireball":
+		frequency = 260.0
+		duration = 0.28
+	elif kind == "heal":
+		frequency = 620.0
+		duration = 0.42
+	elif kind == "level":
+		frequency = 740.0
+		duration = 0.55
+	var style := kind if kind in ["hit","fireball","heal"] else "tone"
+	var player := sfx_players[sfx_index]
+	sfx_index = (sfx_index+1)%sfx_players.size()
+	player.stop()
+	player.stream = _make_sfx_stream(frequency,duration,style)
+	player.play()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
@@ -66,6 +155,7 @@ func _notification(what: int) -> void:
 
 func _ready() -> void:
 	rng.randomize()
+	_setup_audio()
 	_spawn_zone_enemies()
 	_load_game()
 
@@ -75,6 +165,7 @@ func _process(delta: float) -> void:
 	fireball_cooldown = maxf(0.0, fireball_cooldown - delta)
 	heal_cooldown = maxf(0.0, heal_cooldown - delta)
 	spell_flash = maxf(0.0, spell_flash - delta)
+	impact_timer = maxf(0.0, impact_timer - delta)
 	mana = minf(max_mana, mana + mana_regen * delta)
 	hurt_cooldown = maxf(0.0, hurt_cooldown - delta)
 	attack_flash = maxf(0.0, attack_flash - delta)
@@ -183,6 +274,7 @@ func _update_enemies(delta: float) -> void:
 		if not e["alive"]:
 			continue
 		e["hit_timer"] = maxf(0.0, float(e["hit_timer"]) - delta)
+		e["flash"] = maxf(0.0,float(e.get("flash",0.0))-delta)
 		var pos: Vector2 = e["pos"]
 		var dist := pos.distance_to(player_pos)
 		var kind := str(e["kind"])
@@ -234,12 +326,18 @@ func _attack() -> void:
 		_defeat_enemy_reward(target)
 	else:
 		_set_message("Serangan mengenai musuh! -%d HP" % damage)
+	target["flash"] = 0.18
+	impact_pos = target["pos"]
+	impact_timer = 0.22
+	impact_color = Color(1.0,0.82,0.38)
+	_play_sfx("hit")
 	enemies[best_index] = target
 
 func _check_level() -> void:
 	while player_xp >= player_level * 100:
 		player_xp -= player_level * 100
 		player_level += 1
+		_play_sfx("level")
 		max_hp += 15
 		player_hp = max_hp
 		max_mana += 10.0
@@ -274,6 +372,11 @@ func _cast_fireball() -> void:
 	target["hp"] = int(target["hp"]) - damage
 	spell_target_pos = target["pos"]
 	spell_flash = 0.45
+	target["flash"] = 0.24
+	impact_pos = target["pos"]
+	impact_timer = 0.32
+	impact_color = Color(0.30,0.68,1.0)
+	_play_sfx("fireball")
 	if int(target["hp"]) <= 0:
 		target["alive"] = false
 		_defeat_enemy_reward(target)
@@ -300,6 +403,7 @@ func _cast_heal() -> void:
 	spell_flash = 0.35
 	spell_target_pos = player_pos
 	_set_message("HEAL! +%d HP." % restored)
+	_play_sfx("heal")
 	_save_game()
 
 func _upgrade_skill(skill: String) -> void:
@@ -748,6 +852,8 @@ func _draw_enemy(e: Dictionary, camera: Vector2) -> void:
 		draw_rect(Rect2(p+Vector2(-9,-19),Vector2(18,9)),tint.lightened(0.18))
 		draw_rect(Rect2(p+Vector2(-6,-6),Vector2(3,3)),Color.BLACK)
 		draw_rect(Rect2(p+Vector2(4,-6),Vector2(3,3)),Color.BLACK)
+	if float(e.get("flash",0.0)) > 0.0:
+		draw_circle(p,34.0 if is_boss else 20.0,Color(1.0,0.95,0.72,float(e["flash"])*3.2))
 	var w := 58.0 if is_boss else 32.0
 	draw_rect(Rect2(p+Vector2(-w/2,-43),Vector2(w,5)),Color(0.12,0.06,0.08))
 	draw_rect(Rect2(p+Vector2(-w/2,-43),Vector2(w*float(e["hp"])/float(e["max_hp"]),5)),Color(0.9,0.22,0.20))
@@ -788,10 +894,13 @@ func _draw_touch_controls(screen: Vector2) -> void:
 	draw_circle(Vector2(screen.x-300,screen.y-100),34,Color(0.22,0.68,0.58,0.78))
 	draw_string(ThemeDB.fallback_font,Vector2(screen.x-336,screen.y-95),"HEAL",HORIZONTAL_ALIGNMENT_CENTER,72,12,Color.WHITE)
 	draw_string(ThemeDB.fallback_font,Vector2(screen.x-445,screen.y-145),"MP %d" % int(mana),HORIZONTAL_ALIGNMENT_CENTER,90,10,Color(0.75,0.85,1.0))
+	var camera := player_pos - screen * 0.5
 	if spell_flash > 0.0:
-		var camera := player_pos - screen * 0.5
 		var effect_pos := spell_target_pos - camera
 		draw_circle(effect_pos,24.0 * (1.0-spell_flash),Color(0.35,0.65,1.0,spell_flash*1.8))
+	if impact_timer > 0.0:
+		var radius := 12.0+(1.0-impact_timer/0.32)*30.0
+		draw_arc(impact_pos-camera,radius,0.0,TAU,24,Color(impact_color.r,impact_color.g,impact_color.b,impact_timer*3.0),3.0)
 
 func _draw_dialogue(screen: Vector2) -> void:
 	draw_rect(Rect2(0,0,screen.x,screen.y),Color(0,0,0,0.55))
