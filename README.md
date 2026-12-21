@@ -27,7 +27,7 @@ A self-contained 2D top-down fantasy action RPG prototype, written in GDScript a
 
 ## Android-first development status
 
-The game is designed for Android phones in landscape orientation and uses the GL Compatibility renderer. Character and environment art are currently procedural; the animation pass does not yet use imported sprite sheets or Godot SpriteFrames resources. The source has not yet been run through the Godot editor or profiled on a physical Android device in this environment; open it in Godot 4.x, check the debugger, and profile a release build on the target phone before exporting. The soundtrack and sound effects are synthesized at runtime rather than imported audio assets.
+The game is designed for Android phones in landscape orientation and uses the GL Compatibility renderer. Character and environment art are currently procedural; the animation pass does not yet use imported sprite sheets or Godot SpriteFrames resources. The Android touch hitboxes were separated and overlapping menu actions were guarded. Save loading now validates the saved area and player position. The project still requires a successful Godot editor import and a physical Android device test before it can be called release-ready. The soundtrack and sound effects are synthesized at runtime rather than imported audio assets.
 
 ## Open the project
 
@@ -72,4 +72,8 @@ Keyboard input remains available for editor-side development: WASD/arrow keys to
 
 ## Android export
 
-This repository contains the editable Godot source project, not a prebuilt APK. Configure an Android export preset in Godot and install the Android build template, SDK, and JDK as described in the official [Godot Android export documentation](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html).
+- `export_presets.cfg` contains an Android debug APK preset (`com.ekaseptiawan.dawnofeldoria`) for arm64-v8a, landscape orientation, and immersive display.
+- `.github/workflows/android-apk.yml` builds a debug APK automatically on pushes to `new-rpg-game` and can also be run manually from the GitHub Actions tab.
+- The workflow uploads `DawnOfEldoria-debug.apk` as the `Dawn-of-Eldoria-Android-debug` artifact when the build succeeds.
+- This is a debug-signed APK for direct device testing, not a production Play Store release. A private release keystore must be configured separately for a distributable release build.
+- The build workflow uses Godot 4.3, Java 17, and the Android SDK. See the official [Godot 4.3 Android export guide](https://docs.godotengine.org/en/4.3/tutorials/export/exporting_for_android.html) and [command-line export guide](https://docs.godotengine.org/en/4.3/tutorials/editor/command_line_tutorial.html).
